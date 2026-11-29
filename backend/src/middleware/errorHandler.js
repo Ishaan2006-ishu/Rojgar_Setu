@@ -22,7 +22,9 @@ export function errorHandler(error, req, res, next) {
   res.status(statusCode).json({
     success: false,
     error: {
+      ...(typeof error.code === 'string' && statusCode < 500 && { code: error.code }),
       message,
+      ...(error.details && statusCode < 500 && { details: error.details }),
     },
   });
 }
