@@ -1,13 +1,13 @@
 import axios from 'axios';
 
-const api = axios.create({
+export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
-function withBearerToken(token) {
+export function withBearerToken(token) {
   return {
     headers: {
       Authorization: `Bearer ${token}`,
