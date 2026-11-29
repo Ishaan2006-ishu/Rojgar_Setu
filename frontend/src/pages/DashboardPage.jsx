@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, BriefcaseBusiness, LogOut } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, LogOut, UserRound } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
@@ -61,20 +61,24 @@ export function DashboardPage() {
             <span>{error}</span>
           </div>
         )}
-        <article className="dashboard-card">
-          <span className="dashboard-card-icon">
-            <BriefcaseBusiness size={21} />
-          </span>
-          <div>
-            <h2>Your Rojgar Setu account is ready</h2>
-            <p>
-              Your signed-in experience is connected to the authentication
-              service. More opportunities and tools will appear here as they
-              become available.
-            </p>
-          </div>
-          <ArrowRight aria-hidden="true" size={18} />
-        </article>
+        <div className="profile-entry-grid">
+          <Link className="dashboard-card profile-entry-card" to="/profiles/worker">
+            <span className="dashboard-card-icon"><UserRound size={21} /></span>
+            <div>
+              <h2>Worker profile</h2>
+              <p>Showcase your skills, location, and availability.</p>
+            </div>
+            <ArrowRight aria-hidden="true" size={18} />
+          </Link>
+          <Link className="dashboard-card profile-entry-card" to="/profiles/employer">
+            <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
+            <div>
+              <h2>Employer profile</h2>
+              <p>Tell local workers about your hiring needs.</p>
+            </div>
+            <ArrowRight aria-hidden="true" size={18} />
+          </Link>
+        </div>
       </section>
     </main>
   );
