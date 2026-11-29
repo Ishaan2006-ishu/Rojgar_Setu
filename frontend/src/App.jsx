@@ -22,6 +22,8 @@ function App() {
           </Route>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="/discovery" element={<WorkerDiscovery />} />
+        <Route path="/discovery/:id" element={<WorkerDetail />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>
