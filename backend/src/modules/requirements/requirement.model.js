@@ -175,6 +175,9 @@ requirementSchema.pre('validate', function enforceInvariants(next) {
 
 requirementSchema.index({ status: 1, createdAt: -1 });
 requirementSchema.index({ employer: 1, status: 1, createdAt: -1 });
+// Partial index (area-only postings have no coordinates). MongoDB only uses it
+// for $near/$geoWithin when the query also includes
+// `'workLocation.coordinates': { $exists: true }`.
 requirementSchema.index(
   { workLocation: '2dsphere' },
   { partialFilterExpression: { 'workLocation.coordinates': { $exists: true } } },
