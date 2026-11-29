@@ -108,4 +108,39 @@ describe('profile pages', () => {
     expect(payload.displayName).toBe('Local team');
     expect(payload).not.toHaveProperty('location');
   });
+
+  it('resets profile state when switching roles and shows the create form after a 404', async () => {
+    let rejectEmployerGet;
+    workerProfileApi.get.mockResolvedValue({
+      occupation: 'Painter',
+      skills: ['Painting'],
+      location: { coordinates: [72.8, 19.1] },
+    });
+    employerProfileApi.get.mockImplementation(() => new Promise((resolve, reject) => {
+      rejectEmployerGet = reject;
+    }));
+    render(
+      <AuthContext.Provider
+        value={{ user: { email: 'person@example.com' }, token: 'access-token' }}
+      >
+        <MemoryRouter initialEntries={['/profiles/worker']}>
+          <Routes>
+            <Route path="/profiles/worker" element={<ProfilePage kind="worker" />} />
+            <Route path="/profiles/employer" element={<ProfilePage kind="employer" />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    );
+
+    expect(await screen.findByText('Painter')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'Employer' }));
+
+    await waitFor(() => expect(employerProfileApi.get).toHaveBeenCalledOnce());
+    expect(screen.getByRole('status', { name: 'Loading profile' })).toBeInTheDocument();
+    expect(screen.queryByText('Painter')).not.toBeInTheDocument();
+    rejectEmployerGet({ response: { status: 404 } });
+    expect(await screen.findByLabelText('Display name')).toHaveValue('');
+    expect(screen.getByRole('heading', { name: 'Create your employer profile' })).toBeInTheDocument();
+    expect(employerProfileApi.get).toHaveBeenCalledOnce();
+  });
 });
