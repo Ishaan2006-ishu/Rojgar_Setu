@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, BriefcaseBusiness, LogOut, UserRound } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, LogOut, Search, UserRound } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
@@ -62,6 +62,30 @@ export function DashboardPage() {
           </div>
         )}
         <div className="profile-entry-grid">
+          <Link className="dashboard-card profile-entry-card" to="/jobs">
+            <span className="dashboard-card-icon"><Search size={21} /></span>
+            <div>
+              <h2>Browse jobs</h2>
+              <p>Explore open work opportunities near you.</p>
+            </div>
+            <ArrowRight aria-hidden="true" size={18} />
+          </Link>
+          <Link className="dashboard-card profile-entry-card" to="/jobs/new">
+            <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
+            <div>
+              <h2>Post a job</h2>
+              <p>Share a work requirement with local workers.</p>
+            </div>
+            <ArrowRight aria-hidden="true" size={18} />
+          </Link>
+          <Link className="dashboard-card profile-entry-card" to="/employer/jobs">
+            <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
+            <div>
+              <h2>My posted jobs</h2>
+              <p>Edit or close requirements you have posted.</p>
+            </div>
+            <ArrowRight aria-hidden="true" size={18} />
+          </Link>
           <Link className="dashboard-card profile-entry-card" to="/profiles/worker">
             <span className="dashboard-card-icon"><UserRound size={21} /></span>
             <div>

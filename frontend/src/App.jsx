@@ -4,6 +4,12 @@ import { ProtectedRoute, PublicRoute } from './auth/RouteGuards.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
 import { LoginPage, RegisterPage } from './pages/AuthPages.jsx';
 import { ProfilePage } from './pages/ProfilePage.jsx';
+import {
+  EmployerJobsPage,
+  JobDetailsPage,
+  JobListingPage,
+  JobPostingPage,
+} from './pages/JobPages.jsx';
 import './App.css';
 
 function App() {
@@ -19,6 +25,10 @@ function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/profiles/worker" element={<ProfilePage kind="worker" />} />
             <Route path="/profiles/employer" element={<ProfilePage kind="employer" />} />
+            <Route path="/jobs" element={<JobListingPage />} />
+            <Route path="/jobs/new" element={<JobPostingPage />} />
+            <Route path="/jobs/:id" element={<JobDetailsPage />} />
+            <Route path="/employer/jobs" element={<EmployerJobsPage />} />
           </Route>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
