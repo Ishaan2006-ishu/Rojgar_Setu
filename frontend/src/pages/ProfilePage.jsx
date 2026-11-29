@@ -50,36 +50,36 @@ const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 function workerFormFromProfile(profile) {
   return {
     ...emptyWorker,
-    occupation: profile.occupation ?? '',
-    skills: (profile.skills ?? []).join(', '),
-    experienceYears: String(profile.experienceYears ?? 0),
-    compensationMin: String(profile.expectedCompensation?.min ?? 0),
-    compensationMax: String(profile.expectedCompensation?.max ?? 0),
-    currency: profile.expectedCompensation?.currency ?? 'INR',
-    compensationUnit: profile.expectedCompensation?.unit ?? 'day',
-    longitude: String(profile.location?.coordinates?.[0] ?? ''),
-    latitude: String(profile.location?.coordinates?.[1] ?? ''),
-    area: profile.location?.area ?? '',
-    city: profile.location?.city ?? '',
-    preferredRadiusKm: String(profile.preferredRadiusKm ?? 10),
-    availability: profile.availability ?? [],
-    bio: profile.bio ?? '',
-    profileStatus: profile.profileStatus ?? 'active',
+    occupation: profile?.occupation ?? '',
+    skills: (profile?.skills ?? []).join(', '),
+    experienceYears: String(profile?.experienceYears ?? 0),
+    compensationMin: String(profile?.expectedCompensation?.min ?? 0),
+    compensationMax: String(profile?.expectedCompensation?.max ?? 0),
+    currency: profile?.expectedCompensation?.currency ?? 'INR',
+    compensationUnit: profile?.expectedCompensation?.unit ?? 'day',
+    longitude: String(profile?.location?.coordinates?.[0] ?? ''),
+    latitude: String(profile?.location?.coordinates?.[1] ?? ''),
+    area: profile?.location?.area ?? '',
+    city: profile?.location?.city ?? '',
+    preferredRadiusKm: String(profile?.preferredRadiusKm ?? 10),
+    availability: profile?.availability ?? [],
+    bio: profile?.bio ?? '',
+    profileStatus: profile?.profileStatus ?? 'active',
   };
 }
 
 function employerFormFromProfile(profile) {
   return {
     ...emptyEmployer,
-    employerType: profile.employerType ?? 'individual',
-    displayName: profile.displayName ?? '',
-    businessCategory: profile.businessCategory ?? '',
-    description: profile.description ?? '',
-    longitude: profile.location?.coordinates?.[0] ?? '',
-    latitude: profile.location?.coordinates?.[1] ?? '',
-    area: profile.location?.area ?? '',
-    city: profile.location?.city ?? '',
-    status: profile.status ?? 'active',
+    employerType: profile?.employerType ?? 'individual',
+    displayName: profile?.displayName ?? '',
+    businessCategory: profile?.businessCategory ?? '',
+    description: profile?.description ?? '',
+    longitude: profile?.location?.coordinates?.[0] ?? '',
+    latitude: profile?.location?.coordinates?.[1] ?? '',
+    area: profile?.location?.area ?? '',
+    city: profile?.location?.city ?? '',
+    status: profile?.status ?? 'active',
   };
 }
 
@@ -381,42 +381,42 @@ function EmployerForm({ form, onChange, onGeolocation, locating }) {
 
 function ProfileView({ kind, profile, onEdit }) {
   const isWorker = kind === 'worker';
-  const location = profile.location;
+  const location = profile?.location ?? {};
   return (
     <article className="profile-card">
       <div className="profile-card-heading">
         <span className="profile-icon">{isWorker ? <UserRound size={23} /> : <BriefcaseBusiness size={23} />}</span>
         <div>
-          <p className="form-eyebrow">{isWorker ? profile.profileStatus : profile.status}</p>
-          <h2>{isWorker ? profile.occupation : profile.displayName}</h2>
+          <p className="form-eyebrow">{isWorker ? profile?.profileStatus : profile?.status}</p>
+          <h2>{isWorker ? profile?.occupation : profile?.displayName}</h2>
         </div>
         <button className="profile-secondary-button edit-profile-button" onClick={onEdit} type="button">Edit profile</button>
       </div>
       <div className="profile-details">
         {isWorker ? (
           <>
-            <ProfileDetail label="Skills" value={profile.skills?.join(', ')} />
-            <ProfileDetail label="Experience" value={`${profile.experienceYears ?? 0} years`} />
+            <ProfileDetail label="Skills" value={(profile?.skills ?? []).join(', ')} />
+            <ProfileDetail label="Experience" value={`${profile?.experienceYears ?? 0} years`} />
             <ProfileDetail
               label="Expected compensation"
-              value={profile.expectedCompensation
-                ? `${profile.expectedCompensation.currency} ${profile.expectedCompensation.min}–${profile.expectedCompensation.max} / ${profile.expectedCompensation.unit}`
+              value={profile?.expectedCompensation
+                ? `${profile.expectedCompensation.currency ?? 'INR'} ${profile.expectedCompensation.min ?? 0}–${profile.expectedCompensation.max ?? 0} / ${profile.expectedCompensation.unit ?? 'day'}`
                 : 'Not specified'}
             />
-            <ProfileDetail label="Preferred radius" value={`${profile.preferredRadiusKm ?? 10} km`} />
-            <ProfileDetail label="Bio" value={profile.bio || 'No bio added'} />
+            <ProfileDetail label="Preferred radius" value={`${profile?.preferredRadiusKm ?? 10} km`} />
+            <ProfileDetail label="Bio" value={profile?.bio || 'No bio added'} />
             <ProfileDetail
               label="Availability"
-              value={profile.availability?.length
-                ? profile.availability.map((slot) => `${weekdays[slot.dayOfWeek]} ${slot.start}–${slot.end}`).join(', ')
+              value={profile?.availability?.length
+                ? profile.availability.map((slot) => `${weekdays[slot.dayOfWeek] ?? 'Day'} ${slot.start ?? ''}–${slot.end ?? ''}`).join(', ')
                 : 'Not specified'}
             />
           </>
         ) : (
           <>
-            <ProfileDetail label="Employer type" value={profile.employerType} />
-            <ProfileDetail label="Business category" value={profile.businessCategory || 'Not specified'} />
-            <ProfileDetail label="Description" value={profile.description || 'No description added'} />
+            <ProfileDetail label="Employer type" value={profile?.employerType} />
+            <ProfileDetail label="Business category" value={profile?.businessCategory || 'Not specified'} />
+            <ProfileDetail label="Description" value={profile?.description || 'No description added'} />
           </>
         )}
         <ProfileDetail
@@ -451,6 +451,10 @@ function ProfileAlert({ children, success = false }) {
 }
 
 export function ProfilePage({ kind }) {
+  return <ProfilePageContent key={kind} kind={kind} />;
+}
+
+function ProfilePageContent({ kind }) {
   const { token, user } = useAuth();
   const isWorker = kind === 'worker';
   const title = isWorker ? 'Worker profile' : 'Employer profile';
@@ -462,8 +466,8 @@ export function ProfilePage({ kind }) {
   const [editing, setEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [locating, setLocating] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [error, setError] = useState(null);
+  const [success, setSuccess] = useState(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
