@@ -1,7 +1,14 @@
 import { Router } from 'express';
 import { requireAuthentication } from '../auth/auth.middleware.js';
-import { discoverWorkers, getDiscoverableWorker } from './discovery.controller.js';
 import {
+  discoverJobs,
+  discoverWorkers,
+  getDiscoverableJob,
+  getDiscoverableWorker,
+} from './discovery.controller.js';
+import {
+  validateJobDiscoveryQuery,
+  validateJobId,
   validateDiscoveryQuery,
   validateWorkerId,
 } from './discovery.validator.js';
@@ -19,6 +26,18 @@ router.get(
   requireAuthentication,
   validateWorkerId,
   getDiscoverableWorker,
+);
+router.get(
+  '/jobs',
+  requireAuthentication,
+  validateJobDiscoveryQuery,
+  discoverJobs,
+);
+router.get(
+  '/jobs/:id',
+  requireAuthentication,
+  validateJobId,
+  getDiscoverableJob,
 );
 
 export default router;

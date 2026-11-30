@@ -1,5 +1,9 @@
 import WorkerProfile from '../workers/worker.model.js';
 import { createAuthError } from '../auth/auth.service.js';
+import {
+  getDiscoverableJob as findDiscoverableJob,
+  listDiscoverableJobs,
+} from './jobDiscovery.service.js';
 
 const publicWorkerFields =
   'occupation skills experienceYears expectedCompensation availability location.area location.city bio';
@@ -126,4 +130,26 @@ export async function getDiscoverableWorker(req, res) {
   }
 
   res.json({ success: true, worker: toPublicWorker(worker) });
+}
+
+function assertWorker(req) {
+  if (!req.user?.capabilities?.includes('worker')) {
+    throw createAuthError(403, 'Workers only');
+  }
+}
+
+export async function discoverJobs(req, res) {
+  assertWorker(req);
+  const result = await listDiscoverableJobs(req.jobDiscoveryFilters);
+  res.json({ success: true, ...result });
+}
+
+export async function getDiscoverableJob(req, res) {
+  assertWorker(req);
+  const job = await findDiscoverableJob(req.params.id);
+  if (!job) {
+    throw createAuthError(404, 'Job not found');
+  }
+
+  res.json({ success: true, data: job });
 }
