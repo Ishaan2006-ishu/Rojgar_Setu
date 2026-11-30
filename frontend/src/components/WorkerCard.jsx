@@ -1,10 +1,13 @@
-import React from 'react';
-import { Clock3, BriefcaseBusiness, UserRound, MapPin } from 'lucide-react';
+import { Clock3, BriefcaseBusiness, MapPin } from 'lucide-react';
+
+const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export default function WorkerCard({ worker }) {
-  // worker is already filtered to exclude private fields
   const location = worker.location || {};
   const locationLabel = [location.area, location.city].filter(Boolean).join(' · ') || 'Location not set';
+  const availability = [...new Set(
+    (worker.availability || []).map((slot) => weekdays[slot.dayOfWeek]).filter(Boolean),
+  )];
 
   return (
     <div className="worker-card">
@@ -15,6 +18,9 @@ export default function WorkerCard({ worker }) {
       </p>
       <p className="location">
         <MapPin size={14} /> {locationLabel}
+      </p>
+      <p className="worker-availability">
+        <Clock3 size={14} /> {availability.length ? availability.join(', ') : 'Availability not set'}
       </p>
       <p className="compensation">
         <BriefcaseBusiness size={14} />

@@ -23,6 +23,18 @@ are removed automatically. Set `JWT_SECRET` in `backend/.env` to a unique,
 random value of at least 32 characters. The sample value in `.env.example` is
 for configuration illustration only and must not be used in production.
 
+### Worker discovery
+
+Employers can browse active worker profiles at `GET /api/discovery/workers`
+and retrieve a discoverable profile at `GET /api/discovery/workers/:id`.
+Both endpoints require an employer-capable bearer-authenticated account.
+The listing accepts optional `occupation`, comma-separated `skills`, `location`,
+`minExperience`, `maxExperience`, and `availability` filters, along with
+`page` and `limit` (maximum 100). Availability uses a day number from 0
+(Sunday) to 6 (Saturday), or an ascending day range such as `1-5`.
+Discovery responses contain only public profile fields and area/city location;
+precise coordinates and account identifiers are not returned.
+
 ## Frontend
 
 Start the backend, then run `npm install` and `npm run dev` from `frontend/`.

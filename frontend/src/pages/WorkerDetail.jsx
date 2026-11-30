@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { Clock3, BriefcaseBusiness, UserRound, MapPin, ArrowLeft } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
+import { getApiErrorMessage } from '../api/auth.js';
 import { getWorker } from '../api/discovery.js';
 import { useAuth } from '../auth/useAuth.js';
 import WorkerCard from '../components/WorkerCard.jsx';
@@ -13,30 +14,48 @@ export default function WorkerDetail() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const fetchWorker = async () => {
+    async function fetchWorker() {
       setLoading(true);
+      setError('');
       try {
         const data = await getWorker(token, id);
-        setWorker(data.worker || data);
-      } catch (e) {
-        setError(e.message || 'Failed to load worker');
+        setWorker(data.worker);
+      } catch (requestError) {
+        setError(getApiErrorMessage(requestError));
       } finally {
         setLoading(false);
       }
-    };
+    }
     if (id) fetchWorker();
   }, [id, token]);
 
-  if (loading) return <p>Loading worker…</p>;
-  if (error) return <div className="error-alert">{error}</div>;
-  if (!worker) return <p>Worker not found.</p>;
-
-  const location = worker.location || {};
-  const locationLabel = [location.area, location.city].filter(Boolean).join(' · ') || 'Location not set';
+  if (loading) {
+    return <main className="dashboard-page worker-detail-page" role="status">Loading worker…</main>;
+  }
+  if (error) {
+    return (
+      <main className="dashboard-page worker-detail-page">
+        <Link to="/discovery" className="profile-back-link">
+          <ArrowLeft size={16} /> Back to discovery
+        </Link>
+        <p className="form-alert" role="alert">{error}</p>
+      </main>
+    );
+  }
+  if (!worker) {
+    return (
+      <main className="dashboard-page worker-detail-page">
+        <Link to="/discovery" className="profile-back-link">
+          <ArrowLeft size={16} /> Back to discovery
+        </Link>
+        <p>Worker not found.</p>
+      </main>
+    );
+  }
 
   return (
     <main className="dashboard-page worker-detail-page">
-      <Link to="/discovery" className="back-link">
+      <Link to="/discovery" className="profile-back-link">
         <ArrowLeft size={16} /> Back to discovery
       </Link>
       <h1>{worker.occupation || 'Worker'} Details</h1>
@@ -45,9 +64,9 @@ export default function WorkerDetail() {
         <h3>Availability</h3>
         {worker.availability && worker.availability.length ? (
           <ul>
-            {worker.availability.map((slot, idx) => (
-              <li key={idx}>
-                Day {slot.dayOfWeek}: {slot.start} – {slot.end}
+            {worker.availability.map((slot) => (
+              <li key={`${slot.dayOfWeek}-${slot.start}-${slot.end}`}>
+                {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][slot.dayOfWeek]}: {slot.start} – {slot.end}
               </li>
             ))}
           </ul>

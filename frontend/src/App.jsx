@@ -4,6 +4,8 @@ import { ProtectedRoute, PublicRoute } from './auth/RouteGuards.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
 import { LoginPage, RegisterPage } from './pages/AuthPages.jsx';
 import { ProfilePage } from './pages/ProfilePage.jsx';
+import WorkerDetail from './pages/WorkerDetail.jsx';
+import WorkerDiscovery from './pages/WorkerDiscovery.jsx';
 import './App.css';
 
 function App() {
@@ -19,11 +21,11 @@ function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/profiles/worker" element={<ProfilePage kind="worker" />} />
             <Route path="/profiles/employer" element={<ProfilePage kind="employer" />} />
+            <Route path="/discovery" element={<WorkerDiscovery />} />
+            <Route path="/discovery/:id" element={<WorkerDetail />} />
           </Route>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
-                <Route path="/discovery" element={<WorkerDiscovery />} />
-        <Route path="/discovery/:id" element={<WorkerDetail />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

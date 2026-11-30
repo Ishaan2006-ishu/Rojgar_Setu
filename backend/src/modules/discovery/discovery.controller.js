@@ -1,66 +1,100 @@
 import WorkerProfile from '../workers/worker.model.js';
 import { createAuthError } from '../auth/auth.service.js';
 
-/**
- * Build a Mongoose filter object from request query parameters.
- */
-function buildFilter(query) {
+const publicWorkerFields =
+  'occupation skills experienceYears expectedCompensation availability location.area location.city bio';
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function toPublicWorker(worker) {
+  return {
+    _id: worker._id,
+    occupation: worker.occupation,
+    skills: worker.skills,
+    experienceYears: worker.experienceYears,
+    expectedCompensation: worker.expectedCompensation,
+    availability: worker.availability,
+    location: {
+      ...(worker.location?.area && { area: worker.location.area }),
+      ...(worker.location?.city && { city: worker.location.city }),
+    },
+    ...(worker.bio && { bio: worker.bio }),
+  };
+}
+
+function buildFilter(filters) {
   const filter = { profileStatus: 'active' };
 
-  if (query.occupation) {
-    filter.occupation = { $regex: query.occupation, $options: 'i' };
+  if (filters.occupation) {
+    filter.occupation = {
+      $regex: escapeRegex(filters.occupation),
+      $options: 'i',
+    };
   }
 
-  if (query.skills) {
-    // expecting comma‑separated list
-    const skills = query.skills.split(',').map(s => s.trim()).filter(Boolean);
-    if (skills.length) {
-      filter.skills = { $all: skills };
-    }
+  if (filters.skills) {
+    filter.skills = {
+      $all: filters.skills.map((skill) => new RegExp(`^${escapeRegex(skill)}$`, 'i')),
+    };
   }
 
-  if (query.location) {
-    // expecting "city" or "area" match (case‑insensitive)
-    const loc = query.location.trim();
-    filter.$or = [{ 'location.city': { $regex: loc, $options: 'i' } }, { 'location.area': { $regex: loc, $options: 'i' } }];
+  if (filters.location) {
+    const location = {
+      $regex: escapeRegex(filters.location),
+      $options: 'i',
+    };
+    filter.$or = [
+      { 'location.city': location },
+      { 'location.area': location },
+    ];
   }
 
-  if (query.minExperience || query.maxExperience) {
+  if (
+    filters.minExperience !== undefined ||
+    filters.maxExperience !== undefined
+  ) {
     filter.experienceYears = {};
-    if (query.minExperience) filter.experienceYears.$gte = Number(query.minExperience);
-    if (query.maxExperience) filter.experienceYears.$lte = Number(query.maxExperience);
+    if (filters.minExperience !== undefined) {
+      filter.experienceYears.$gte = filters.minExperience;
+    }
+    if (filters.maxExperience !== undefined) {
+      filter.experienceYears.$lte = filters.maxExperience;
+    }
   }
 
-  if (query.availability) {
-    // expecting a dayOfWeek number (0‑6) or a range "start-end"
-    const val = query.availability.trim();
-    if (/^[0-6]$/.test(val)) {
-      filter['availability.dayOfWeek'] = Number(val);
-    } else if (/^[0-6]-[0-6]$/.test(val)) {
-      const [start, end] = val.split('-').map(Number);
-      filter['availability.dayOfWeek'] = { $gte: start, $lte: end };
-    }
+  if (filters.availability) {
+    filter.availability =
+      filters.availability.length === 1
+        ? { $elemMatch: { dayOfWeek: filters.availability[0] } }
+        : {
+            $elemMatch: {
+              dayOfWeek: {
+                $gte: filters.availability[0],
+                $lte: filters.availability[1],
+              },
+            },
+          };
   }
 
   return filter;
 }
 
 export async function discoverWorkers(req, res) {
-  // only employers are allowed to hit this endpoint
   if (!req.user?.capabilities?.includes('employer')) {
     throw createAuthError(403, 'Employers only');
   }
 
-  const page = Math.max(1, Number(req.query.page) || 1);
-  const limit = Math.min(100, Number(req.query.limit) || 20);
+  const { page, limit } = req.discoveryFilters;
   const skip = (page - 1) * limit;
 
-  const filter = buildFilter(req.query);
+  const filter = buildFilter(req.discoveryFilters);
 
   const [total, workers] = await Promise.all([
     WorkerProfile.countDocuments(filter),
     WorkerProfile.find(filter)
-      .select('-userId -__v -profileStatus -createdAt -updatedAt') // omit private fields
+      .select(publicWorkerFields)
       .skip(skip)
       .limit(limit)
       .lean(),
@@ -71,7 +105,7 @@ export async function discoverWorkers(req, res) {
     page,
     limit,
     total,
-    workers,
+    workers: workers.map(toPublicWorker),
   });
 }
 
@@ -80,18 +114,16 @@ export async function getDiscoverableWorker(req, res) {
     throw createAuthError(403, 'Employers only');
   }
 
-  const worker = await WorkerProfile.findById(req.params.id)
-    .select('-userId -__v -profileStatus -createdAt -updatedAt')
+  const worker = await WorkerProfile.findOne({
+    _id: req.params.id,
+    profileStatus: 'active',
+  })
+    .select(publicWorkerFields)
     .lean();
 
   if (!worker) {
     throw createAuthError(404, 'Worker not found');
   }
 
-  // ensure the profile is marked active (discoverable)
-  if (worker.profileStatus !== 'active') {
-    throw createAuthError(403, 'Worker profile is not discoverable');
-  }
-
-  res.json({ success: true, worker });
+  res.json({ success: true, worker: toPublicWorker(worker) });
 }
