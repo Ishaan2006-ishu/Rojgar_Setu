@@ -102,6 +102,16 @@ export function DashboardPage() {
             </div>
             <ArrowRight aria-hidden="true" size={18} />
           </Link>
+          {user.capabilities.includes('employer') && (
+            <Link className="dashboard-card profile-entry-card" to="/discovery">
+              <span className="dashboard-card-icon"><UserRound size={21} /></span>
+              <div>
+                <h2>Find workers</h2>
+                <p>Search local worker profiles by skills and availability.</p>
+              </div>
+              <ArrowRight aria-hidden="true" size={18} />
+            </Link>
+          )}
         </div>
       </section>
     </main>

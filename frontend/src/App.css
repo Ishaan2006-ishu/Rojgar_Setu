@@ -812,6 +812,173 @@
   transform: translateY(-1px);
 }
 
+.discovery-page,
+.worker-detail-page {
+  width: min(100% - 40px, 1040px);
+  margin: 0 auto;
+  padding: clamp(30px, 6vw, 64px) 0;
+}
+
+.discovery-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 25px;
+}
+
+.discovery-heading .form-eyebrow {
+  margin-bottom: 8px;
+}
+
+.discovery-heading h1,
+.worker-detail-page > h1 {
+  margin: 0;
+  color: #18372e;
+  font-size: clamp(32px, 5vw, 44px);
+  letter-spacing: -1.6px;
+}
+
+.discovery-heading p:last-child {
+  margin: 9px 0 0;
+  color: #71817a;
+  font-size: 14px;
+}
+
+.discovery-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 15px;
+  padding: clamp(18px, 4vw, 27px);
+  border: 1px solid #e3ebe5;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 12px 34px rgba(24, 55, 46, 0.045);
+}
+
+.discovery-field {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  color: #28443a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.discovery-field input {
+  width: 100%;
+  min-height: 43px;
+  padding: 9px 11px;
+  border: 1px solid #dce5df;
+  border-radius: 9px;
+  outline: 0;
+  color: #18372e;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 450;
+}
+
+.discovery-field input:focus {
+  border-color: #4c9a73;
+  box-shadow: 0 0 0 3px rgba(76, 154, 115, 0.13);
+}
+
+.discovery-filter-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 3px;
+}
+
+.discovery-filter-actions button {
+  min-height: 42px;
+}
+
+.discovery-search-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 39px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 9px;
+  color: #fff;
+  background: #176345;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.discovery-search-button:hover:not(:disabled) {
+  background: #124e37;
+}
+
+.discovery-search-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.discovery-status,
+.discovery-result-count {
+  color: #71817a;
+  font-size: 14px;
+}
+
+.discovery-status {
+  padding: 22px 4px;
+}
+
+.discovery-result-count {
+  margin: 24px 0 12px;
+  font-size: 13px;
+}
+
+.worker-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.worker-card-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.worker-card {
+  height: 100%;
+  padding: 21px;
+  border: 1px solid #e3ebe5;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 8px 25px rgba(24, 55, 46, 0.035);
+  transition: border-color 150ms ease, transform 150ms ease;
+}
+
+.worker-card-link:hover .worker-card {
+  transform: translateY(-2px);
+  border-color: #b8d9c3;
+}
+
+.worker-card h3 {
+  margin: 0 0 8px;
+  color: #244238;
+  font-size: 18px;
+}
+
+.worker-card p {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 9px 0 0;
+  color: #53675d;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .job-content {
   max-width: 1040px;
 }
@@ -1152,6 +1319,69 @@
   line-height: 1.5;
 }
 
+.worker-card p svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: #458568;
+}
+
+.worker-card .skills {
+  display: block;
+  color: #71817a;
+}
+
+.discovery-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px 0;
+  color: #53675d;
+  font-size: 13px;
+}
+
+.worker-detail-page > .profile-back-link {
+  margin-bottom: 24px;
+}
+
+.worker-detail-page > .worker-card {
+  margin-top: 20px;
+}
+
+.detail-section {
+  margin-top: 16px;
+  padding: 22px;
+  border: 1px solid #e3ebe5;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.detail-section h3 {
+  margin: 0 0 10px;
+  color: #244238;
+  font-size: 15px;
+}
+
+.detail-section h3:not(:first-child) {
+  margin-top: 22px;
+}
+
+.detail-section ul {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding-left: 20px;
+  color: #53675d;
+  font-size: 14px;
+}
+
+.detail-section p {
+  margin: 0;
+  color: #53675d;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
 .job-detail-facts b {
   color: #28443a;
   font-size: 11px;
@@ -1370,6 +1600,37 @@
   .profile-details,
   .profile-entry-grid {
     grid-template-columns: 1fr;
+  }
+
+  .discovery-page,
+  .worker-detail-page {
+    width: calc(100% - 36px);
+    padding-top: 28px;
+  }
+
+  .discovery-heading {
+    display: block;
+  }
+
+  .discovery-heading > a {
+    margin-top: 16px;
+  }
+
+  .discovery-filters,
+  .worker-list {
+    grid-template-columns: 1fr;
+  }
+
+  .discovery-filter-actions {
+    justify-content: stretch;
+  }
+
+  .discovery-filter-actions button {
+    flex: 1;
+  }
+
+  .discovery-pagination {
+    gap: 10px;
   }
 
   .schedule-row {
