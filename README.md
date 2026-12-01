@@ -35,6 +35,35 @@ The listing accepts optional `occupation`, comma-separated `skills`, `location`,
 Discovery responses contain only public profile fields and area/city location;
 precise coordinates and account identifiers are not returned.
 
+### Job discovery
+
+Worker-capable accounts can discover open requirements using
+`GET /api/discovery/jobs` and retrieve an available requirement using
+`GET /api/discovery/jobs/:id`. Both endpoints require an
+`Authorization: Bearer <token>` header. Only open requirements with a known,
+unfilled vacancy are returned; paused, filled, closed, and fully staffed
+requirements are excluded.
+
+The list endpoint accepts `occupation`, comma-separated `skills`, `location`,
+`workType` (`permanent`, `part_time`, `on_demand`, or `short_term`),
+`minCompensation`, `maxCompensation`, `compensationUnit`,
+`compensationCurrency`, `keyword`, `page`, and `limit`. Skills filters require
+every requested skill. Location searches the work area or city; coordinate
+searches use `lat`, `lng`, and `radiusKm` against the requirement's GeoJSON
+location index. Keyword searches the title or description. Pagination defaults
+to page 1 and 20 results, with a maximum limit of 50; list responses include
+`success`, `data`, and `meta` (`page`, `limit`, `total`, `totalPages`).
+
+When using compensation bounds, provide both `compensationUnit` and
+`compensationCurrency`. Amounts are compared only within that unit and
+currency; no conversion is performed. Supported units are `per_job`,
+`per_hour`, `per_day`, and `per_month`. Requirements without a numeric amount,
+including open-to-offers requirements, do not match compensation bounds.
+
+Job discovery responses omit the employer reference and account details, full
+street addresses, and precise coordinates. They include only the work area and
+city for location.
+
 ## Frontend
 
 Start the backend, then run `npm install` and `npm run dev` from `frontend/`.

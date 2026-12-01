@@ -1,5 +1,10 @@
 import mongoose from 'mongoose';
-import { LIMITS, PAGINATION } from '../requirements/requirement.constants.js';
+import {
+  LIMITS,
+  PAGINATION,
+  PRICING_UNITS,
+  WORK_TYPES,
+} from '../requirements/requirement.constants.js';
 import { createAuthError } from '../auth/auth.service.js';
 
 const allowedQueryParameters = new Set([
@@ -19,6 +24,12 @@ const allowedJobQueryParameters = new Set([
   'location',
   'minCompensation',
   'maxCompensation',
+  'compensationUnit',
+  'compensationCurrency',
+  'lat',
+  'lng',
+  'radiusKm',
+  'workType',
   'keyword',
   'page',
   'limit',
@@ -36,12 +47,18 @@ function requireQueryString(query, field, { maxLength = 100 } = {}) {
   return value.trim();
 }
 
-function parseNumber(query, field, { minimum, maximum, integer = false }) {
+function parseNumber(
+  query,
+  field,
+  { minimum, maximum, integer = false, allowNegative = false },
+) {
   if (query[field] === undefined) return undefined;
   const value = query[field];
   if (
     typeof value !== 'string' ||
-    !/^(?:\d+\.?\d*|\.\d+)$/.test(value) ||
+    !(allowNegative
+      ? /^-?(?:\d+\.?\d*|\.\d+)$/
+      : /^(?:\d+\.?\d*|\.\d+)$/).test(value) ||
     (integer && !/^\d+$/.test(value))
   ) {
     throw createAuthError(400, `${field} must be a valid number`);
@@ -179,6 +196,13 @@ export function validateJobDiscoveryQuery(req, res, next) {
         maxLength: LIMITS.LOCATION_TEXT_MAX,
       });
     }
+    if (query.workType !== undefined) {
+      const workType = requireQueryString(query, 'workType');
+      if (!WORK_TYPES.includes(workType)) {
+        throw createAuthError(400, `workType must be one of: ${WORK_TYPES.join(', ')}`);
+      }
+      filters.workType = workType;
+    }
     if (query.keyword !== undefined) {
       filters.keyword = requireQueryString(query, 'keyword', {
         maxLength: LIMITS.TITLE_MAX,
@@ -202,6 +226,61 @@ export function validateJobDiscoveryQuery(req, res, next) {
         400,
         'minCompensation cannot exceed maxCompensation',
       );
+    }
+    if (query.compensationUnit !== undefined) {
+      filters.compensationUnit = requireQueryString(query, 'compensationUnit');
+      if (!PRICING_UNITS.includes(filters.compensationUnit)) {
+        throw createAuthError(
+          400,
+          `compensationUnit must be one of: ${PRICING_UNITS.join(', ')}`,
+        );
+      }
+    }
+    if (query.compensationCurrency !== undefined) {
+      const currency = requireQueryString(query, 'compensationCurrency');
+      if (!/^[A-Za-z]{3}$/.test(currency)) {
+        throw createAuthError(400, 'compensationCurrency must be a 3-letter ISO 4217 code');
+      }
+      filters.compensationCurrency = currency.toUpperCase();
+    }
+    const hasCompensationBounds =
+      filters.minCompensation !== undefined ||
+      filters.maxCompensation !== undefined;
+    if (
+      hasCompensationBounds &&
+      (!filters.compensationUnit || !filters.compensationCurrency)
+    ) {
+      throw createAuthError(
+        400,
+        'Compensation bounds require compensationUnit and compensationCurrency',
+      );
+    }
+
+    const hasLatitude = query.lat !== undefined;
+    const hasLongitude = query.lng !== undefined;
+    if (hasLatitude !== hasLongitude) {
+      throw createAuthError(400, 'lat and lng must be provided together');
+    }
+    if (hasLatitude) {
+      filters.lat = parseNumber(query, 'lat', {
+        minimum: -90,
+        maximum: 90,
+        allowNegative: true,
+      });
+      filters.lng = parseNumber(query, 'lng', {
+        minimum: -180,
+        maximum: 180,
+        allowNegative: true,
+      });
+      filters.radiusKm = parseNumber(query, 'radiusKm', {
+        minimum: 0.1,
+        maximum: 500,
+      });
+      if (filters.radiusKm === undefined) {
+        throw createAuthError(400, 'radiusKm is required when lat and lng are provided');
+      }
+    } else if (query.radiusKm !== undefined) {
+      throw createAuthError(400, 'radiusKm requires lat and lng');
     }
 
     filters.page = parseNumber(query, 'page', {

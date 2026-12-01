@@ -46,6 +46,7 @@ function fillJobForm({ title = 'Paint community hall', method = 'fixed' } = {}) 
   fireEvent.change(screen.getByLabelText('Job title'), { target: { value: title } });
   fireEvent.change(screen.getByLabelText('Occupation'), { target: { value: 'Painter' } });
   fireEvent.change(screen.getByLabelText(/Required skills/), { target: { value: 'Painting, Preparation' } });
+  fireEvent.change(screen.getByLabelText('Work type'), { target: { value: 'short_term' } });
   fireEvent.change(screen.getByLabelText('Area'), { target: { value: 'Central' } });
   fireEvent.change(screen.getByLabelText('Work date and time'), {
     target: { value: '2027-01-02T09:00' },
@@ -106,6 +107,7 @@ describe('job pages', () => {
 
     await waitFor(() => expect(jobsApi.create).toHaveBeenCalledOnce());
     expect(jobsApi.create).toHaveBeenCalledWith('access-token', expect.objectContaining({
+      workType: 'short_term',
       workLocation: expect.objectContaining({ coordinates: [73.8, 18.5] }),
       pricing: expect.objectContaining({ method: 'fixed', amount: 5000 }),
       schedule: expect.objectContaining({ durationHours: 8 }),

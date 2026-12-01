@@ -1,6 +1,16 @@
 export const REQUIREMENT_STATUS = Object.freeze({
+  DRAFT: 'draft',
   OPEN: 'open',
+  PAUSED: 'paused',
+  FILLED: 'filled',
   CLOSED: 'closed',
+});
+
+export const WORK_TYPE = Object.freeze({
+  PERMANENT: 'permanent',
+  PART_TIME: 'part_time',
+  ON_DEMAND: 'on_demand',
+  SHORT_TERM: 'short_term',
 });
 
 export const PRICING_METHOD = Object.freeze({
@@ -13,9 +23,11 @@ export const PRICING_UNIT = Object.freeze({
   PER_JOB: 'per_job',
   PER_HOUR: 'per_hour',
   PER_DAY: 'per_day',
+  PER_MONTH: 'per_month',
 });
 
 export const REQUIREMENT_STATUSES = Object.values(REQUIREMENT_STATUS);
+export const WORK_TYPES = Object.values(WORK_TYPE);
 export const PRICING_METHODS = Object.values(PRICING_METHOD);
 export const PRICING_UNITS = Object.values(PRICING_UNIT);
 

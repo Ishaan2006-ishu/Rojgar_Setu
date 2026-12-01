@@ -5,6 +5,7 @@ import {
   PRICING_METHODS,
   PRICING_UNITS,
   REQUIREMENT_STATUSES,
+  WORK_TYPES,
 } from './requirement.constants.js';
 import { validationError } from './requirement.errors.js';
 
@@ -17,6 +18,7 @@ const EDITABLE_FIELDS = [
   'description',
   'occupation',
   'requiredSkills',
+  'workType',
   'workLocation',
   'schedule',
   'vacanciesTotal',
@@ -280,6 +282,7 @@ function sanitizeRequirementBody(body, isCreate) {
       required: isCreate,
     }),
     requiredSkills: readSkills(errors, body.requiredSkills),
+    workType: readEnum(errors, body.workType, 'workType', WORK_TYPES, { required: isCreate }),
     workLocation: readWorkLocation(errors, body.workLocation, isCreate),
     schedule: readSchedule(errors, body.schedule, isCreate),
     vacanciesTotal: readNumber(errors, body.vacanciesTotal, 'vacanciesTotal', {
