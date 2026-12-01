@@ -94,6 +94,7 @@ function validRequirement(overrides = {}) {
     description: 'Leaking pipe under the sink.',
     occupation: 'Plumber',
     requiredSkills: ['Pipe fitting', 'pipe fitting', 'Leak repair'],
+    workType: 'on_demand',
     workLocation: { area: 'Sector 21', city: 'Noida', coordinates: [77.33, 28.57] },
     schedule: { startAt: futureIso(24), endAt: futureIso(27), durationHours: 3 },
     vacanciesTotal: 2,
@@ -287,11 +288,27 @@ describe('requirements API', () => {
       }
     });
 
+    it('requires a supported work type', async () => {
+      let result = await call('POST', '', {
+        as: 'employerA',
+        body: validRequirement({ workType: 'temporary' }),
+      });
+      assert.equal(result.status, 400);
+      assert.equal(result.body.error.details[0].field, 'workType');
+
+      result = await call('POST', '', {
+        as: 'employerA',
+        body: validRequirement({ workType: undefined }),
+      });
+      assert.equal(result.status, 400);
+      assert.ok(result.body.error.details.some((detail) => detail.field === 'workType'));
+    });
+
     it('rejects missing required fields with field-level details', async () => {
       const result = await call('POST', '', { as: 'employerA', body: {} });
       assert.equal(result.status, 400);
       const fields = result.body.error.details.map((detail) => detail.field).sort();
-      assert.deepEqual(fields, ['occupation', 'pricing', 'schedule', 'title', 'vacanciesTotal', 'workLocation']);
+      assert.deepEqual(fields, ['occupation', 'pricing', 'schedule', 'title', 'vacanciesTotal', 'workLocation', 'workType']);
     });
 
     it('rejects a start in the past and an end before the start', async () => {

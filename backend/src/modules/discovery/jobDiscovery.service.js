@@ -6,6 +6,7 @@ const publicRequirementFields = [
   'description',
   'occupation',
   'requiredSkills',
+  'workType',
   'workLocation.area',
   'workLocation.city',
   'schedule.startAt',
@@ -30,8 +31,10 @@ function escapeRegex(value) {
 function availableRequirementFilter() {
   return {
     status: REQUIREMENT_STATUS.OPEN,
+    vacanciesFilled: { $exists: true },
+    vacanciesTotal: { $exists: true },
     $expr: {
-      $lt: [{ $ifNull: ['$vacanciesFilled', 0] }, '$vacanciesTotal'],
+      $lt: ['$vacanciesFilled', '$vacanciesTotal'],
     },
   };
 }
@@ -55,6 +58,10 @@ function buildFilter(filters) {
     };
   }
 
+  if (filters.workType) {
+    filter.workType = filters.workType;
+  }
+
   if (filters.location) {
     const location = {
       $regex: escapeRegex(filters.location),
@@ -68,6 +75,24 @@ function buildFilter(filters) {
     });
   }
 
+  if (filters.lat !== undefined && filters.lng !== undefined) {
+    filter.workLocation = {
+      $geoWithin: {
+        $centerSphere: [
+          [filters.lng, filters.lat],
+          filters.radiusKm / 6378.1,
+        ],
+      },
+    };
+    filter['workLocation.coordinates'] = { $exists: true };
+  }
+
+  if (filters.compensationUnit) {
+    filter['pricing.unit'] = filters.compensationUnit;
+  }
+  if (filters.compensationCurrency) {
+    filter['pricing.currency'] = filters.compensationCurrency;
+  }
   if (
     filters.minCompensation !== undefined ||
     filters.maxCompensation !== undefined
@@ -105,6 +130,7 @@ function toPublicRequirement(requirement) {
     description: requirement.description,
     occupation: requirement.occupation,
     requiredSkills: requirement.requiredSkills,
+    workType: requirement.workType,
     workLocation: {
       ...(requirement.workLocation?.area && {
         area: requirement.workLocation.area,

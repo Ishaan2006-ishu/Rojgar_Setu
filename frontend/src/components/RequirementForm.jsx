@@ -8,11 +8,19 @@ const pricingOptions = [
   ['negotiable', 'Negotiable'],
 ];
 
+const workTypeOptions = [
+  ['permanent', 'Permanent'],
+  ['part_time', 'Part-time'],
+  ['on_demand', 'On-demand'],
+  ['short_term', 'Short-term'],
+];
+
 const emptyForm = {
   title: '',
   description: '',
   occupation: '',
   requiredSkills: '',
+  workType: 'permanent',
   area: '',
   city: '',
   address: '',
@@ -42,6 +50,7 @@ function formFromRequirement(requirement) {
     description: requirement.description ?? '',
     occupation: requirement.occupation ?? '',
     requiredSkills: (requirement.requiredSkills ?? []).join(', '),
+    workType: requirement.workType ?? 'permanent',
     area: requirement.workLocation?.area ?? '',
     city: requirement.workLocation?.city ?? '',
     address: requirement.workLocation?.address ?? '',
@@ -191,6 +200,7 @@ export function RequirementForm({ requirement, onSave, onCancel }) {
       description: form.description.trim(),
       occupation: form.occupation.trim(),
       requiredSkills: skills,
+      workType: form.workType,
       workLocation: {
         area: form.area.trim(),
         ...(form.city.trim() && { city: form.city.trim() }),
@@ -232,6 +242,12 @@ export function RequirementForm({ requirement, onSave, onCancel }) {
         <label className="profile-field" htmlFor="job-skills">
           <span>Required skills <small>(comma-separated)</small></span>
           <input id="job-skills" name="requiredSkills" value={form.requiredSkills} onChange={handleChange} placeholder="e.g. Wiring, safety" />
+        </label>
+        <label className="profile-field" htmlFor="job-work-type">
+          <span>Work type</span>
+          <select id="job-work-type" name="workType" value={form.workType} onChange={handleChange} required>
+            {workTypeOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
         </label>
         <label className="profile-field job-field-wide" htmlFor="job-description">
           <span>Description</span>
@@ -312,6 +328,7 @@ export function RequirementForm({ requirement, onSave, onCancel }) {
               <option value="per_job">Per job</option>
               <option value="per_hour">Per hour</option>
               <option value="per_day">Per day</option>
+              <option value="per_month">Per month</option>
             </select>
           </label>
         </div>

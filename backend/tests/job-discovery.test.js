@@ -83,6 +83,7 @@ test('job discovery validates, filters, paginates, and returns public open jobs'
     description: 'Repair electrical wiring in a community building.',
     occupation: 'Electrician',
     requiredSkills: ['Wiring', 'Repairs'],
+    workType: 'short_term',
     workLocation: {
       area: 'Central',
       city: 'Delhi',
@@ -118,7 +119,14 @@ test('job discovery validates, filters, paginates, and returns public open jobs'
     ...fixedJob,
     _id: new mongoose.Types.ObjectId(),
     title: 'Electrical repair by the hour',
+    workType: 'permanent',
     pricing: { ...fixedJob.pricing, unit: 'per_hour' },
+  };
+  const differentCurrencyJob = {
+    ...fixedJob,
+    _id: new mongoose.Types.ObjectId(),
+    title: 'Emergency repair work in another currency',
+    pricing: { ...fixedJob.pricing, currency: 'USD' },
   };
   const fullJob = {
     ...fixedJob,
@@ -132,18 +140,71 @@ test('job discovery validates, filters, paginates, and returns public open jobs'
     title: 'Closed job',
     status: 'closed',
   };
+  const pausedJob = {
+    ...fixedJob,
+    _id: new mongoose.Types.ObjectId(),
+    title: 'Paused job',
+    status: 'paused',
+  };
+  const filledStatusJob = {
+    ...fixedJob,
+    _id: new mongoose.Types.ObjectId(),
+    title: 'Filled status job',
+    status: 'filled',
+  };
+  const unknownVacancyCountJob = {
+    ...fixedJob,
+    _id: new mongoose.Types.ObjectId(),
+    title: 'Unknown vacancy count job',
+  };
+  delete unknownVacancyCountJob.vacanciesFilled;
   const records = [
     fixedJob,
     openToOffersJob,
     differentUnitJob,
+    differentCurrencyJob,
     fullJob,
     closedJob,
+    pausedJob,
+    filledStatusJob,
+    unknownVacancyCountJob,
   ];
   const availableRecords = records.filter(
     (record) =>
       record.status === 'open' &&
-      (record.vacanciesFilled ?? 0) < record.vacanciesTotal,
+      Number.isFinite(record.vacanciesFilled) &&
+      Number.isFinite(record.vacanciesTotal) &&
+      record.vacanciesFilled < record.vacanciesTotal,
   );
+  const matchesFilters = (record, filter) => {
+    if (filter.workType && record.workType !== filter.workType) return false;
+    if (filter['pricing.unit'] && record.pricing.unit !== filter['pricing.unit']) {
+      return false;
+    }
+    if (
+      filter['pricing.currency'] &&
+      record.pricing.currency !== filter['pricing.currency']
+    ) {
+      return false;
+    }
+    const amountFilter = filter['pricing.amount'];
+    if (amountFilter) {
+      if (typeof record.pricing.amount !== 'number') return false;
+      if (
+        amountFilter.$gte !== undefined &&
+        record.pricing.amount < amountFilter.$gte
+      ) {
+        return false;
+      }
+      if (
+        amountFilter.$lte !== undefined &&
+        record.pricing.amount > amountFilter.$lte
+      ) {
+        return false;
+      }
+    }
+    return true;
+  };
   let listFilter;
   let detailFilter;
   let selectedFields;
@@ -175,28 +236,13 @@ test('job discovery validates, filters, paginates, and returns public open jobs'
   };
   Requirement.countDocuments = async (filter) => {
     listFilter = filter;
-    const amountFilter = filter['pricing.amount'];
-    if (!amountFilter) return availableRecords.length;
-    return availableRecords.filter(({ pricing }) => {
-      if (typeof pricing.amount !== 'number') return false;
-      return (
-        (amountFilter.$gte === undefined || pricing.amount >= amountFilter.$gte) &&
-        (amountFilter.$lte === undefined || pricing.amount <= amountFilter.$lte)
-      );
-    }).length;
+    return availableRecords.filter((record) => matchesFilters(record, filter)).length;
   };
   Requirement.find = (filter) => {
     listFilter = filter;
-    const amountFilter = filter['pricing.amount'];
-    const matchingRecords = amountFilter
-      ? availableRecords.filter(({ pricing }) => {
-          if (typeof pricing.amount !== 'number') return false;
-          return (
-            (amountFilter.$gte === undefined || pricing.amount >= amountFilter.$gte) &&
-            (amountFilter.$lte === undefined || pricing.amount <= amountFilter.$lte)
-          );
-        })
-      : availableRecords;
+    const matchingRecords = availableRecords.filter((record) =>
+      matchesFilters(record, filter),
+    );
     return createFindQuery(matchingRecords, {
       onSelect: (fields) => {
         selectedFields = fields;
@@ -246,7 +292,7 @@ test('job discovery validates, filters, paginates, and returns public open jobs'
     assert.deepEqual(defaultResult.meta, {
       page: 1,
       limit: 20,
-      total: 3,
+      total: 4,
       totalPages: 1,
     });
 
@@ -265,7 +311,13 @@ test('job discovery validates, filters, paginates, and returns public open jobs'
       location: 'Delhi',
       minCompensation: '1000',
       maxCompensation: '1500',
-      keyword: 'repair+work',
+      compensationUnit: 'per_day',
+      compensationCurrency: 'INR',
+      workType: 'short_term',
+      keyword: 'Emergency',
+      lat: '28.6',
+      lng: '77.2',
+      radiusKm: '5',
       page: '1',
       limit: '10',
     });
@@ -273,31 +325,37 @@ test('job discovery validates, filters, paginates, and returns public open jobs'
     assert.equal(response.status, 200);
     const filteredResult = await response.json();
     assert.equal(filteredResult.success, true);
-    assert.equal(filteredResult.meta.total, 2);
+    assert.equal(filteredResult.meta.total, 1);
     assert.deepEqual(filteredResult.meta, {
       page: 1,
       limit: 10,
-      total: 2,
+      total: 1,
       totalPages: 1,
     });
-    assert.equal(filteredResult.data.length, 2);
+    assert.equal(filteredResult.data.length, 1);
     assert.equal(filteredResult.data[0]._id, String(fixedJob._id));
-    assert.equal(
-      filteredResult.data.some((job) => job.pricing.unit === 'per_hour'),
-      true,
-    );
+    assert.equal(filteredResult.data[0].workType, 'short_term');
     assert.equal(listFilter.status, 'open');
     assert.deepEqual(listFilter.$expr, {
-      $lt: [{ $ifNull: ['$vacanciesFilled', 0] }, '$vacanciesTotal'],
+      $lt: ['$vacanciesFilled', '$vacanciesTotal'],
     });
+    assert.deepEqual(listFilter.vacanciesFilled, { $exists: true });
+    assert.deepEqual(listFilter.vacanciesTotal, { $exists: true });
     assert.deepEqual(listFilter['pricing.amount'], { $gte: 1000, $lte: 1500 });
+    assert.equal(listFilter.workType, 'short_term');
+    assert.equal(listFilter['pricing.unit'], 'per_day');
+    assert.equal(listFilter['pricing.currency'], 'INR');
+    assert.deepEqual(listFilter.workLocation, {
+      $geoWithin: { $centerSphere: [[77.2, 28.6], 5 / 6378.1] },
+    });
+    assert.deepEqual(listFilter['workLocation.coordinates'], { $exists: true });
     assert.equal(listFilter.occupation.$options, 'i');
     assert.equal(listFilter.occupation.$regex, 'Electrician');
     assert.equal(listFilter.requiredSkills.$all.length, 2);
     assert.ok(listFilter.requiredSkills.$all.every((skill) => skill instanceof RegExp));
     assert.equal(listFilter.$and.length, 2);
     assert.equal(listFilter.$and[0].$or[0]['workLocation.area'].$regex, 'Delhi');
-    assert.equal(listFilter.$and[1].$or[0].title.$regex, 'repair\\+work');
+    assert.equal(listFilter.$and[1].$or[0].title.$regex, 'Emergency');
     assert.equal(listFilter.$and[1].$or[0].title.$options, 'i');
 
     const publicJob = filteredResult.data[0];
@@ -313,13 +371,39 @@ test('job discovery validates, filters, paginates, and returns public open jobs'
     );
     assert.equal(response.status, 200);
     const availableResult = await response.json();
-    assert.equal(availableResult.data.length, 3);
+    assert.equal(availableResult.data.length, 4);
     assert.equal(
       availableResult.data.some(
-        (job) => job._id === String(fullJob._id) || job._id === String(closedJob._id),
+        (job) =>
+          [
+            fullJob,
+            closedJob,
+            pausedJob,
+            filledStatusJob,
+            unknownVacancyCountJob,
+          ].some((unavailable) => job._id === String(unavailable._id)),
       ),
       false,
     );
+
+    response = await fetch(
+      `${baseUrl}/api/discovery/jobs?workType=short_term`,
+      { headers: workerHeaders },
+    );
+    assert.equal(response.status, 200);
+    const workTypeResult = await response.json();
+    assert.equal(workTypeResult.meta.total, 3);
+    assert.ok(workTypeResult.data.every((job) => job.workType === 'short_term'));
+    assert.equal(listFilter.workType, 'short_term');
+
+    response = await fetch(
+      `${baseUrl}/api/discovery/jobs?lat=-33.8&lng=151.2&radiusKm=10`,
+      { headers: workerHeaders },
+    );
+    assert.equal(response.status, 200);
+    assert.deepEqual(listFilter.workLocation, {
+      $geoWithin: { $centerSphere: [[151.2, -33.8], 10 / 6378.1] },
+    });
 
     const pageUrl = new URL(`${baseUrl}/api/discovery/jobs?page=2&limit=1`);
     response = await fetch(pageUrl, { headers: workerHeaders });
@@ -328,8 +412,8 @@ test('job discovery validates, filters, paginates, and returns public open jobs'
     assert.deepEqual(pageResult.meta, {
       page: 2,
       limit: 1,
-      total: 3,
-      totalPages: 3,
+      total: 4,
+      totalPages: 4,
     });
     assert.equal(pageResult.data.length, 1);
     assert.equal(pageResult.data[0]._id, String(openToOffersJob._id));
@@ -339,27 +423,47 @@ test('job discovery validates, filters, paginates, and returns public open jobs'
     assert.deepEqual(listSort, { createdAt: -1, _id: -1 });
 
     response = await fetch(
-      `${baseUrl}/api/discovery/jobs?minCompensation=1000`,
+      `${baseUrl}/api/discovery/jobs?minCompensation=1000&compensationUnit=per_day&compensationCurrency=INR`,
       { headers: workerHeaders },
     );
     assert.equal(response.status, 200);
     const compensationResult = await response.json();
-    assert.equal(compensationResult.meta.total, 2);
+    assert.equal(compensationResult.meta.total, 1);
     assert.deepEqual(listFilter['pricing.amount'], { $gte: 1000 });
+    assert.equal(listFilter['pricing.unit'], 'per_day');
+    assert.equal(listFilter['pricing.currency'], 'INR');
     assert.equal(
       compensationResult.data.some((job) => job.pricing.amount === undefined),
       false,
     );
     assert.equal(
-      compensationResult.data.some((job) => job.pricing.unit === 'per_hour'),
-      true,
+      compensationResult.data.some((job) => job.pricing.unit !== 'per_day'),
+      false,
     );
 
     response = await fetch(
-      `${baseUrl}/api/discovery/jobs?minCompensation=2000&maxCompensation=1000`,
+      `${baseUrl}/api/discovery/jobs?minCompensation=2000&maxCompensation=1000&compensationUnit=per_day&compensationCurrency=INR`,
       { headers: workerHeaders },
     );
     assert.equal(response.status, 400);
+
+    for (const invalidQuery of [
+      'workType=casual',
+      'minCompensation=1000',
+      'minCompensation=1000&compensationUnit=per_hour',
+      'minCompensation=1000&compensationCurrency=INR',
+      'compensationUnit=fortnight',
+      'compensationCurrency=US',
+      'lat=28.6',
+      'lat=91&lng=77.2&radiusKm=5',
+      'lat=28.6&lng=77.2',
+      'radiusKm=5',
+    ]) {
+      response = await fetch(`${baseUrl}/api/discovery/jobs?${invalidQuery}`, {
+        headers: workerHeaders,
+      });
+      assert.equal(response.status, 400, invalidQuery);
+    }
 
     response = await fetch(
       `${baseUrl}/api/discovery/jobs?limit=51`,
@@ -405,7 +509,7 @@ test('job discovery validates, filters, paginates, and returns public open jobs'
     assert.equal(detailResult.data._id, String(fixedJob._id));
     assert.equal(detailFilter.status, 'open');
     assert.deepEqual(detailFilter.$expr, {
-      $lt: [{ $ifNull: ['$vacanciesFilled', 0] }, '$vacanciesTotal'],
+      $lt: ['$vacanciesFilled', '$vacanciesTotal'],
     });
     assert.equal('employer' in detailResult.data, false);
     assert.equal('address' in detailResult.data.workLocation, false);
@@ -417,7 +521,12 @@ test('job discovery validates, filters, paginates, and returns public open jobs'
     );
     assert.equal(response.status, 404);
 
-    for (const unavailableJob of [fullJob, closedJob]) {
+    for (const unavailableJob of [
+      fullJob,
+      closedJob,
+      pausedJob,
+      filledStatusJob,
+    ]) {
       response = await fetch(
         `${baseUrl}/api/discovery/jobs/${unavailableJob._id}`,
         { headers: workerHeaders },
