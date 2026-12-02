@@ -59,6 +59,25 @@ afterEach(() => {
 });
 
 describe('HiringPaymentSection', () => {
+  it('shows a retry action when payment information fails to load', async () => {
+    getHiringPayments
+      .mockRejectedValueOnce({ request: {} })
+      .mockResolvedValueOnce(paymentInfo);
+    render(
+      <HiringPaymentSection
+        hiring={{ _id: 'hiring-1', agreementFinalized: true }}
+        role="worker"
+        token="payment-test-token"
+      />,
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('No payments recorded for this hiring.')).toBeInTheDocument();
+    expect(getHiringPayments).toHaveBeenCalledTimes(2);
+  });
+
   it('displays the finalized amount, payment history, and opens checkout', async () => {
     installCheckoutMock();
     render(

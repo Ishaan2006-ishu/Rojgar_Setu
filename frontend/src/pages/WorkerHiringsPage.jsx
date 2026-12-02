@@ -24,6 +24,12 @@ function hiringId(hiring) {
   return hiring?._id ?? hiring?.id;
 }
 
+function isHiringPage(result) {
+  return Array.isArray(result?.data)
+    && Number.isInteger(result?.meta?.totalPages)
+    && result.meta.totalPages >= 0;
+}
+
 function LoadingState({ message }) {
   const { t } = useLanguage();
   return (
@@ -85,6 +91,7 @@ export function WorkerHiringsPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [statusFilter, setStatusFilter] = useState('All');
   const [actionLoadingId, setActionLoadingId] = useState(null);
+  const actionInProgressRef = useRef(false);
   const [feedback, setFeedback] = useState(null);
   const [selectedHiring, setSelectedHiring] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
@@ -99,12 +106,18 @@ export function WorkerHiringsPage() {
       setLoadError('');
       try {
         const firstPage = await getWorkerHirings(token, { page: 1, limit: 50 });
-        const totalPages = Math.max(1, Number(firstPage.meta?.totalPages) || 1);
+        if (!isHiringPage(firstPage)) {
+          throw new Error(t('states.incompleteList', 'The list response was incomplete. Please try again.'));
+        }
+        const totalPages = firstPage.meta.totalPages;
         const remainingPages = await Promise.all(
           Array.from({ length: totalPages - 1 }, (_, index) =>
             getWorkerHirings(token, { page: index + 2, limit: 50 })),
         );
-        const records = [firstPage, ...remainingPages].flatMap((page) => page.data ?? []);
+        if (!remainingPages.every(isHiringPage)) {
+          throw new Error(t('states.incompleteList', 'The list response was incomplete. Please try again.'));
+        }
+        const records = [firstPage, ...remainingPages].flatMap((page) => page.data);
         if (active) {
           setHirings(records);
           setLoadError('');
@@ -112,7 +125,9 @@ export function WorkerHiringsPage() {
         }
       } catch (requestError) {
         if (active) {
-          setLoadError(getApiErrorMessage(requestError));
+          setLoadError(requestError.message === t('states.incompleteList', 'The list response was incomplete. Please try again.')
+            ? requestError.message
+            : getApiErrorMessage(requestError));
           setLoadState('error');
         }
       }
@@ -120,7 +135,7 @@ export function WorkerHiringsPage() {
 
     loadAllHirings();
     return () => { active = false; };
-  }, [hasWorkerCapability, reloadKey, token]);
+  }, [hasWorkerCapability, reloadKey, t, token]);
 
   async function viewDetails(hiring) {
     const requestId = ++detailsRequest.current;
@@ -156,10 +171,11 @@ export function WorkerHiringsPage() {
   }
 
   async function applyHiringUpdate(id, nextStatus, request) {
-    if (actionLoadingId) return;
+    if (actionInProgressRef.current || actionLoadingId) return;
     const original = hirings.find((item) => String(hiringId(item)) === String(id));
     if (!original) return;
 
+    actionInProgressRef.current = true;
     setFeedback(null);
     setActionLoadingId(id);
     setHirings((current) =>
@@ -196,6 +212,7 @@ export function WorkerHiringsPage() {
       );
       setFeedback({ type: 'error', message: getApiErrorMessage(requestError) });
     } finally {
+      actionInProgressRef.current = false;
       setActionLoadingId(null);
     }
   }

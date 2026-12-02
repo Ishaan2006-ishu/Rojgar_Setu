@@ -18,6 +18,12 @@ const emptyFilters = {
   availability: '',
 };
 
+function isWorkerSearchResponse(result) {
+  return Array.isArray(result?.workers)
+    && Number.isFinite(result?.total)
+    && Number.isInteger(result?.page);
+}
+
 export default function WorkerDiscovery() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
@@ -43,6 +49,9 @@ export default function WorkerDiscovery() {
         page: pageNumber,
         limit: pageSize,
       });
+      if (!isWorkerSearchResponse(data)) {
+        throw new Error(t('states.incompleteList', 'The list response was incomplete. Please try again.'));
+      }
       setWorkers(data.workers);
       setTotal(data.total);
       setPage(data.page);
@@ -53,7 +62,7 @@ export default function WorkerDiscovery() {
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [t, token]);
 
   useEffect(() => {
     if (!isEmployer) return undefined;
@@ -62,6 +71,9 @@ export default function WorkerDiscovery() {
     async function loadInitialWorkers() {
       try {
         const data = await searchWorkers(token, { page: 1, limit: pageSize });
+        if (!isWorkerSearchResponse(data)) {
+          throw new Error(t('states.incompleteList', 'The list response was incomplete. Please try again.'));
+        }
         if (active) {
           setWorkers(data.workers);
           setTotal(data.total);
@@ -82,7 +94,7 @@ export default function WorkerDiscovery() {
     return () => {
       active = false;
     };
-  }, [isEmployer, token]);
+  }, [isEmployer, t, token]);
 
   function handleFilterChange(event) {
     const { name, value } = event.target;

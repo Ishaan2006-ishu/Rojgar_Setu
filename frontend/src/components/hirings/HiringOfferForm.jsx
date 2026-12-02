@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle, X } from 'lucide-react';
 import { getApiErrorMessage } from '../../api/auth.js';
 import { useAuth } from '../../auth/useAuth.js';
@@ -56,11 +56,17 @@ function validateForm(form, workerId, applicationId, invitationId) {
 }
 
 function backendErrorMessage(error) {
-  const details = error.response?.data?.error?.details;
-  if (Array.isArray(details) && details.length) {
-    return `${getApiErrorMessage(error)} ${details
-      .map(({ field, message }) => `${field}: ${message}`)
-      .join(' ')}`;
+  const details = error?.response?.data?.error?.details;
+  if (Array.isArray(details)) {
+    const messages = details
+      .filter((detail) => detail && typeof detail === 'object')
+      .map((detail) => [detail.field, detail.message]
+        .filter((value) => typeof value === 'string' && value.trim())
+        .join(': '))
+      .filter(Boolean);
+    if (messages.length) {
+      return `${getApiErrorMessage(error)} ${messages.join(' ')}`;
+    }
   }
   return getApiErrorMessage(error);
 }
@@ -97,6 +103,7 @@ function HiringOfferDialog({
   const [form, setForm] = useState(() => emptyForm(defaultTitle));
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submissionInProgressRef = useRef(false);
   const workerId = worker?.id ?? worker?._id;
 
   useEffect(() => {
@@ -118,6 +125,7 @@ function HiringOfferDialog({
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (submissionInProgressRef.current) return;
     setError('');
 
     const validationMessage = validateForm(form, workerId, applicationId, invitationId);
@@ -142,19 +150,18 @@ function HiringOfferDialog({
       ...(form.terms.trim() && { terms: form.terms.trim() }),
     };
 
+    submissionInProgressRef.current = true;
     setIsSubmitting(true);
-    let createdHiring;
     try {
-      createdHiring = await createHiring(token, payload);
+      const createdHiring = await createHiring(token, payload);
+      onSuccess?.(createdHiring);
+      onClose();
     } catch (requestError) {
       setError(backendErrorMessage(requestError));
+    } finally {
+      submissionInProgressRef.current = false;
       setIsSubmitting(false);
-      return;
     }
-
-    setIsSubmitting(false);
-    onSuccess?.(createdHiring);
-    onClose();
   }
 
   return (

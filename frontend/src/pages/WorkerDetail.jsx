@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { getApiErrorMessage } from '../api/auth.js';
@@ -20,6 +20,7 @@ export default function WorkerDetail() {
   const [worker, setWorker] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [workerReloadKey, setWorkerReloadKey] = useState(0);
   const [requirements, setRequirements] = useState([]);
   const [requirementsStatus, setRequirementsStatus] = useState(hasEmployerCapability ? 'loading' : 'idle');
   const [requirementsReloadKey, setRequirementsReloadKey] = useState(0);
@@ -27,6 +28,7 @@ export default function WorkerDetail() {
   const [invitationMessage, setInvitationMessage] = useState('');
   const [invitationState, setInvitationState] = useState('idle');
   const [invitationError, setInvitationError] = useState('');
+  const invitationInProgressRef = useRef(false);
 
   useEffect(() => {
     if (!hasEmployerCapability) return undefined;
@@ -51,24 +53,38 @@ export default function WorkerDetail() {
   }, [hasEmployerCapability, requirementsReloadKey, t, token]);
 
   useEffect(() => {
+    let active = true;
     async function fetchWorker() {
       setLoading(true);
       setError('');
       try {
         const data = await getWorker(token, id);
-        setWorker(data.worker);
+        if (!data?.worker || typeof data.worker !== 'object' || Array.isArray(data.worker)) {
+          throw new Error(t('states.incompleteList', 'The list response was incomplete. Please try again.'));
+        }
+        if (active) setWorker(data.worker);
       } catch (requestError) {
-        setError(getApiErrorMessage(requestError));
+        if (active) {
+          setError(requestError.message === t('states.incompleteList', 'The list response was incomplete. Please try again.')
+            ? requestError.message
+            : getApiErrorMessage(requestError));
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
     if (id) fetchWorker();
-  }, [id, token]);
+    return () => { active = false; };
+  }, [id, t, token, workerReloadKey]);
 
   async function sendInvitation(event) {
     event.preventDefault();
-    if (!selectedRequirementId || invitationState === 'sending') return;
+    if (
+      invitationInProgressRef.current
+      || !selectedRequirementId
+      || invitationState === 'sending'
+    ) return;
+    invitationInProgressRef.current = true;
     setInvitationState('sending');
     setInvitationError('');
     try {
@@ -82,6 +98,8 @@ export default function WorkerDetail() {
     } catch (requestError) {
       setInvitationError(getApiErrorMessage(requestError));
       setInvitationState('error');
+    } finally {
+      invitationInProgressRef.current = false;
     }
   }
 
@@ -95,6 +113,16 @@ export default function WorkerDetail() {
           <ArrowLeft size={16} /> {t('discovery.backToDiscovery', 'Back to discovery')}
         </Link>
         <p className="form-alert" role="alert">{error}</p>
+        <button
+          className="profile-secondary-button"
+          type="button"
+          onClick={() => {
+            setLoading(true);
+            setWorkerReloadKey((key) => key + 1);
+          }}
+        >
+          {t('common.retry', 'Try again')}
+        </button>
       </main>
     );
   }

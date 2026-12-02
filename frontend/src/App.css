@@ -402,6 +402,63 @@
   flex-wrap: wrap;
 }
 
+.job-close-button,
+.logout-button {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.profile-secondary-button,
+.submit-button {
+  min-width: 0;
+}
+
+[role='dialog'] button,
+[role='alertdialog'] button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+[role='dialog'] p,
+[role='dialog'] dd,
+[role='dialog'] h2,
+[role='dialog'] h3,
+[role='alertdialog'] p,
+[role='alertdialog'] h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-form-actions {
+  flex-wrap: wrap;
+}
+
+.profile-switcher {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.discovery-pagination {
+  flex-wrap: wrap;
+}
+
+button > svg {
+  flex: 0 0 auto;
+}
+
+.dashboard-actions {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.dashboard-card > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .logout-button {
   display: inline-flex;
   align-items: center;
@@ -1620,7 +1677,15 @@
 
   .dashboard-header {
     min-height: 66px;
-    padding: 0 18px;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 12px 18px;
+  }
+
+  .dashboard-header .job-nav {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    max-width: 100%;
   }
 
   .dashboard-actions {
@@ -1750,7 +1815,7 @@
 
 @media (max-width: 420px) {
   .job-nav {
-    max-width: 190px;
+    max-width: 100%;
     gap: 7px 10px;
   }
 

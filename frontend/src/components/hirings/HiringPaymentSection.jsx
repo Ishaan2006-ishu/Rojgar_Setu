@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getApiErrorMessage } from '../../api/auth.js';
 import { useLanguage } from '../../i18n/useLanguage.js';
 import {
@@ -54,14 +54,19 @@ export function HiringPaymentSection({ hiring, role, token }) {
   const hiringId = String(hiring?._id ?? hiring?.id ?? '');
   const [paymentInfo, setPaymentInfo] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const [isPaying, setIsPaying] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const paymentActionInProgressRef = useRef(false);
+  const verificationInProgressRef = useRef(false);
 
   const refreshPayments = useCallback(async () => {
     const result = await getHiringPayments(token, hiringId);
     setPaymentInfo(result);
+    setLoadError('');
     return result;
   }, [hiringId, token]);
 
@@ -71,11 +76,11 @@ export function HiringPaymentSection({ hiring, role, token }) {
       .then((result) => {
         if (active) {
           setPaymentInfo(result);
-          setError('');
+          setLoadError('');
         }
       })
       .catch((requestError) => {
-        if (active) setError(getApiErrorMessage(requestError));
+        if (active) setLoadError(getApiErrorMessage(requestError));
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -83,9 +88,11 @@ export function HiringPaymentSection({ hiring, role, token }) {
     return () => {
       active = false;
     };
-  }, [hiringId, token]);
+  }, [hiringId, reloadKey, token]);
 
   async function verifyCheckoutResponse(paymentRecordId, response) {
+    if (verificationInProgressRef.current) return;
+    verificationInProgressRef.current = true;
     setIsPaying(false);
     setIsVerifying(true);
     setError('');
@@ -109,11 +116,15 @@ export function HiringPaymentSection({ hiring, role, token }) {
         setError(`${getApiErrorMessage(requestError)} ${getApiErrorMessage(refreshError)}`);
       }
     } finally {
+      verificationInProgressRef.current = false;
+      paymentActionInProgressRef.current = false;
       setIsVerifying(false);
     }
   }
 
   async function startPayment() {
+    if (paymentActionInProgressRef.current || isPaying || isVerifying) return;
+    paymentActionInProgressRef.current = true;
     setIsPaying(true);
     setError('');
     setMessage('');
@@ -134,13 +145,23 @@ export function HiringPaymentSection({ hiring, role, token }) {
         notes: { paymentRecordId: result.payment.id },
         handler: (response) => verifyCheckoutResponse(result.payment.id, response),
         modal: {
-          ondismiss: () => setIsPaying(false),
+          ondismiss: () => {
+            setIsPaying(false);
+            if (!verificationInProgressRef.current) {
+              paymentActionInProgressRef.current = false;
+            }
+          },
         },
         theme: { color: '#176345' },
       });
       checkout.on('payment.failed', (failure) => {
-        setError(failure.error?.description || t('hirings.paymentFailed', 'Razorpay could not complete the payment.'));
+        setError(
+          typeof failure?.error?.description === 'string'
+            ? failure.error.description
+            : t('hirings.paymentFailed', 'Razorpay could not complete the payment.'),
+        );
         setIsPaying(false);
+        paymentActionInProgressRef.current = false;
         refreshPayments().catch((requestError) => {
           setError(getApiErrorMessage(requestError));
         });
@@ -149,6 +170,7 @@ export function HiringPaymentSection({ hiring, role, token }) {
     } catch (requestError) {
       setError(getApiErrorMessage(requestError));
       setIsPaying(false);
+      paymentActionInProgressRef.current = false;
     }
   }
 
@@ -162,6 +184,21 @@ export function HiringPaymentSection({ hiring, role, token }) {
       </h3>
       {isLoading ? (
         <p className="mt-3 text-sm text-[#66776f]" role="status">{t('hirings.loadingPaymentInfo', 'Loading payment information…')}</p>
+      ) : loadError ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3" role="alert">
+          <p className="m-0 text-sm text-[#9b3434]">{loadError}</p>
+          <button
+            type="button"
+            className="profile-secondary-button"
+            onClick={() => {
+              setIsLoading(true);
+              setLoadError('');
+              setReloadKey((key) => key + 1);
+            }}
+          >
+            {t('common.retry', 'Try again')}
+          </button>
+        </div>
       ) : (
         <>
           {paymentInfo?.finalized && (

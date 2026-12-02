@@ -38,11 +38,19 @@ export const authApi = {
 };
 
 export function getApiErrorMessage(error) {
-  return (
-    error.response?.data?.error?.message ||
-    error.response?.data?.message ||
-    (error.request
-      ? 'Could not reach the server. Check your connection and try again.'
-      : 'Something went wrong. Please try again.')
-  );
+  const responseData = error?.response?.data;
+  const message = [
+    responseData?.error?.message,
+    typeof responseData?.error === 'string' ? responseData.error : '',
+    responseData?.message,
+  ].find((candidate) => typeof candidate === 'string' && candidate.trim());
+  if (message) return message.trim();
+
+  if (error?.request) {
+    return 'Could not reach the server. Check your connection and try again.';
+  }
+
+  return typeof error?.message === 'string' && error.message.trim()
+    ? error.message.trim()
+    : 'Something went wrong. Please try again.';
 }

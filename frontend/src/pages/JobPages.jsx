@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -133,20 +133,25 @@ export function JobListingPage() {
       ...(pricingMethod && { pricingMethod }),
     })
       .then((result) => {
+        if (!Array.isArray(result?.data)) {
+          throw new Error(t('states.incompleteList', 'The list response was incomplete. Please try again.'));
+        }
         if (active) {
-          setRequirements(result.data ?? []);
+          setRequirements(result.data);
           setError('');
           setStatus('ready');
         }
       })
       .catch((requestError) => {
         if (active) {
-          setError(getApiErrorMessage(requestError));
+          setError(requestError.message === t('states.incompleteList', 'The list response was incomplete. Please try again.')
+            ? requestError.message
+            : getApiErrorMessage(requestError));
           setStatus('error');
         }
       });
     return () => { active = false; };
-  }, [occupation, pricingMethod, reloadKey, token]);
+  }, [occupation, pricingMethod, reloadKey, t, token]);
 
   return (
     <JobPageShell>
@@ -253,6 +258,8 @@ export function JobDetailsPage() {
   const [error, setError] = useState('');
   const [applyDraft, setApplyDraft] = useState({ requirementId: null, message: '', offerAmount: '' });
   const [applyState, setApplyState] = useState(null);
+  const [detailsReloadKey, setDetailsReloadKey] = useState(0);
+  const applicationInProgressRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -261,6 +268,9 @@ export function JobDetailsPage() {
       : jobsApi.getById(token, id);
     getDetails
       .then((result) => {
+        if (!result || typeof result !== 'object' || Array.isArray(result)) {
+          throw new Error(t('states.incompleteList', 'The list response was incomplete. Please try again.'));
+        }
         if (active) {
           setRequirement(result);
           setLoadedId(id);
@@ -269,19 +279,42 @@ export function JobDetailsPage() {
       })
       .catch((requestError) => {
         if (active) {
-          setError(getApiErrorMessage(requestError));
+          setError(requestError.message === t('states.incompleteList', 'The list response was incomplete. Please try again.')
+            ? requestError.message
+            : getApiErrorMessage(requestError));
           setLoadedId(id);
           setStatus('error');
         }
       });
     return () => { active = false; };
-  }, [hasWorkerAccess, id, location.state, token]);
+  }, [detailsReloadKey, hasWorkerAccess, id, location.state, t, token]);
 
   if (status === 'loading' || loadedId !== id) {
     return <JobPageShell><div className="job-skeleton" role="status" aria-label={t('states.loadingJobDetails', 'Loading job details')}><span /><span /><span /></div></JobPageShell>;
   }
   if (status === 'error') {
-    return <JobPageShell><div className="job-state-card" role="alert"><h1>{t('jobs.jobDetailsUnavailable', 'Job details unavailable')}</h1><p>{error}</p><Link className="profile-secondary-button" to="/jobs">{t('navigation.jobs', 'Browse jobs')}</Link></div></JobPageShell>;
+    return (
+      <JobPageShell>
+        <div className="job-state-card" role="alert">
+          <h1>{t('jobs.jobDetailsUnavailable', 'Job details unavailable')}</h1>
+          <p>{error}</p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="profile-secondary-button"
+              type="button"
+              onClick={() => {
+                setError('');
+                setStatus('loading');
+                setDetailsReloadKey((key) => key + 1);
+              }}
+            >
+              {t('common.retry', 'Try again')}
+            </button>
+            <Link className="profile-secondary-button" to="/jobs">{t('navigation.jobs', 'Browse jobs')}</Link>
+          </div>
+        </div>
+      </JobPageShell>
+    );
   }
 
   const employer = requirement.employer;
@@ -299,7 +332,13 @@ export function JobDetailsPage() {
 
   async function submitApplication(event) {
     event.preventDefault();
-    if (!hasWorkerAccess || closed || hasApplied || isApplying) return;
+    if (
+      applicationInProgressRef.current
+      || !hasWorkerAccess
+      || closed
+      || hasApplied
+      || isApplying
+    ) return;
 
     const payload = {};
     const message = currentApplyDraft.message.trim();
@@ -322,6 +361,7 @@ export function JobDetailsPage() {
       payload.offer = { amount };
     }
 
+    applicationInProgressRef.current = true;
     setApplyState({ requirementId: requirementKey, status: 'loading' });
     try {
       await applicationsApi.apply(token, requirementKey, payload);
@@ -345,6 +385,8 @@ export function JobDetailsPage() {
           error: messageFromApi,
         });
       }
+    } finally {
+      applicationInProgressRef.current = false;
     }
   }
 
@@ -466,14 +508,17 @@ export function EmployerJobsPage() {
   const loadJobs = useCallback(async () => {
     try {
       const result = await jobsApi.listMine(token, { page: 1, limit: 50 });
-      setRequirements(result.data ?? []);
+      if (!Array.isArray(result?.data)) {
+        throw new Error(t('states.incompleteList', 'The list response was incomplete. Please try again.'));
+      }
+      setRequirements(result.data);
       setError('');
       setStatus('ready');
     } catch (requestError) {
       setError(getApiErrorMessage(requestError));
       setStatus('error');
     }
-  }, [token]);
+  }, [t, token]);
 
   useEffect(() => {
     if (!hasEmployerAccess) return undefined;
@@ -481,20 +526,25 @@ export function EmployerJobsPage() {
     let active = true;
     jobsApi.listMine(token, { page: 1, limit: 50 })
       .then((result) => {
+        if (!Array.isArray(result?.data)) {
+          throw new Error(t('states.incompleteList', 'The list response was incomplete. Please try again.'));
+        }
         if (active) {
-          setRequirements(result.data ?? []);
+          setRequirements(result.data);
           setError('');
           setStatus('ready');
         }
       })
       .catch((requestError) => {
         if (active) {
-          setError(getApiErrorMessage(requestError));
+          setError(requestError.message === t('states.incompleteList', 'The list response was incomplete. Please try again.')
+            ? requestError.message
+            : getApiErrorMessage(requestError));
           setStatus('error');
         }
       });
     return () => { active = false; };
-  }, [hasEmployerAccess, token]);
+  }, [hasEmployerAccess, t, token]);
 
   async function saveUpdate(id, payload) {
     const updated = await jobsApi.update(token, id, payload);

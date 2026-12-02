@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getApiErrorMessage } from '../../api/auth.js';
 import { useLanguage } from '../../i18n/useLanguage.js';
 import {
@@ -41,6 +41,7 @@ export function HiringNegotiation({ hiring, role, token, onUpdated }) {
   const [actionError, setActionError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const actionInProgressRef = useRef(false);
   const [form, setForm] = useState({
     compensationAmount: '',
     compensationType: '',
@@ -94,6 +95,8 @@ export function HiringNegotiation({ hiring, role, token, onUpdated }) {
     && latestOffer.proposedByRole !== role;
 
   async function processDecision(decision) {
+    if (actionInProgressRef.current) return;
+    actionInProgressRef.current = true;
     setActionError('');
     setIsSubmitting(true);
     try {
@@ -103,12 +106,15 @@ export function HiringNegotiation({ hiring, role, token, onUpdated }) {
     } catch (error) {
       setActionError(getApiErrorMessage(error));
     } finally {
+      actionInProgressRef.current = false;
       setIsSubmitting(false);
     }
   }
 
   async function submit(event) {
     event.preventDefault();
+    if (actionInProgressRef.current) return;
+    actionInProgressRef.current = true;
     setActionError('');
     setIsSubmitting(true);
     try {
@@ -121,6 +127,7 @@ export function HiringNegotiation({ hiring, role, token, onUpdated }) {
     } catch (error) {
       setActionError(getApiErrorMessage(error));
     } finally {
+      actionInProgressRef.current = false;
       setIsSubmitting(false);
     }
   }
@@ -137,7 +144,7 @@ export function HiringNegotiation({ hiring, role, token, onUpdated }) {
       {loadError && (
         <div className="mt-3 text-sm text-[#9b3434]" role="alert">
           <p>{loadError}</p>
-          <button type="button" className="profile-secondary-button" onClick={loadHistory}>
+          <button type="button" className="profile-secondary-button" onClick={loadHistory} disabled={isLoading}>
             {t('hirings.retry', 'Retry')}
           </button>
         </div>

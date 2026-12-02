@@ -1,6 +1,7 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { MessageCircle, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { getApiErrorMessage } from '../../api/auth.js';
 import { formatCompensation } from '../../services/hirings.js';
 import { openHiringConversation } from '../../services/conversations.js';
 import { useLanguage } from '../../i18n/useLanguage.js';
@@ -61,6 +62,7 @@ export function HiringDetailsModal({ isOpen, hiring, role, token, onUpdated, onC
   const navigate = useNavigate();
   const [chatError, setChatError] = useState('');
   const [isOpeningChat, setIsOpeningChat] = useState(false);
+  const chatOpeningRef = useRef(false);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -77,14 +79,17 @@ export function HiringDetailsModal({ isOpen, hiring, role, token, onUpdated, onC
   const canChat = ['Accepted', 'Active', 'Completed', 'Cancelled'].includes(hiring.status);
 
   async function openChat() {
+    if (chatOpeningRef.current) return;
+    chatOpeningRef.current = true;
     setChatError('');
     setIsOpeningChat(true);
     try {
       const conversation = await openHiringConversation(token, hiring._id ?? hiring.id);
       navigate(`/chats/${conversation._id}`);
     } catch (error) {
-      setChatError(error.response?.data?.error?.message ?? t('hirings.couldNotOpenChat', 'Could not open this conversation.'));
+      setChatError(getApiErrorMessage(error));
     } finally {
+      chatOpeningRef.current = false;
       setIsOpeningChat(false);
     }
   }

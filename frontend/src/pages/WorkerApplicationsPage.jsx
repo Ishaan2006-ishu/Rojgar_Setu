@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BriefcaseBusiness } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
@@ -79,6 +79,7 @@ export default function WorkerApplicationsPage() {
   const [detailsReloadKey, setDetailsReloadKey] = useState(0);
   const [pendingWithdrawalId, setPendingWithdrawalId] = useState(null);
   const [isWithdrawing, setIsWithdrawing] = useState(false);
+  const withdrawalInProgressRef = useRef(false);
   const [chatOpeningId, setChatOpeningId] = useState(null);
   const requestKey = `${token ?? ''}:${page}:${statusFilter}:${reloadKey}`;
 
@@ -177,16 +178,21 @@ export default function WorkerApplicationsPage() {
   }
 
   function requestWithdrawal(application) {
-    if (application.status === APPLICATION_STATUS.PENDING && !isWithdrawing) {
+    if (
+      application.status === APPLICATION_STATUS.PENDING
+      && !isWithdrawing
+      && !withdrawalInProgressRef.current
+    ) {
       setActionError('');
       setPendingWithdrawalId(applicationId(application));
     }
   }
 
   async function confirmWithdrawal() {
-    if (!pendingWithdrawal || isWithdrawing) return;
+    if (!pendingWithdrawal || isWithdrawing || withdrawalInProgressRef.current) return;
 
     const id = applicationId(pendingWithdrawal);
+    withdrawalInProgressRef.current = true;
     const changedAt = new Date().toISOString();
     const previousApplication = pendingWithdrawal;
     setIsWithdrawing(true);
@@ -212,6 +218,7 @@ export default function WorkerApplicationsPage() {
       setPendingWithdrawalId(null);
       setActionError(getApiErrorMessage(requestError));
     } finally {
+      withdrawalInProgressRef.current = false;
       setIsWithdrawing(false);
     }
   }
