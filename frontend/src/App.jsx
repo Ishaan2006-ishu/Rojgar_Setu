@@ -6,6 +6,10 @@ import { LoginPage, RegisterPage } from './pages/AuthPages.jsx';
 import { ProfilePage } from './pages/ProfilePage.jsx';
 import WorkerDetail from './pages/WorkerDetail.jsx';
 import WorkerDiscovery from './pages/WorkerDiscovery.jsx';
+import WorkerApplicationsPage from './pages/WorkerApplicationsPage.jsx';
+import WorkerInvitationsPage from './pages/WorkerInvitationsPage.jsx';
+import EmployerApplicationsPage from './pages/EmployerApplicationsPage.jsx';
+import EmployerInvitationsPage from './pages/EmployerInvitationsPage.jsx';
 import {
   EmployerJobsPage,
   JobDetailsPage,
@@ -29,6 +33,10 @@ function App() {
             <Route path="/profiles/employer" element={<ProfilePage kind="employer" />} />
             <Route path="/discovery" element={<WorkerDiscovery />} />
             <Route path="/discovery/:id" element={<WorkerDetail />} />
+            <Route path="/applications" element={<WorkerApplicationsPage />} />
+            <Route path="/invitations" element={<WorkerInvitationsPage />} />
+            <Route path="/employer/applications" element={<EmployerApplicationsPage />} />
+            <Route path="/employer/invitations" element={<EmployerInvitationsPage />} />
             <Route path="/jobs" element={<JobListingPage />} />
             <Route path="/jobs/new" element={<JobPostingPage />} />
             <Route path="/jobs/:id" element={<JobDetailsPage />} />
