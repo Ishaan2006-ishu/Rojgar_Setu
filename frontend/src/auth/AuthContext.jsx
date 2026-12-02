@@ -68,9 +68,15 @@ export function AuthProvider({ children }) {
     setStatus('unauthenticated');
   }, [token]);
 
+  const refreshUser = useCallback(async () => {
+    const { user: currentUser } = await authApi.currentUser(token);
+    setUser(currentUser);
+    return currentUser;
+  }, [token]);
+
   const value = useMemo(
-    () => ({ user, status, token, login, logout }),
-    [user, status, token, login, logout],
+    () => ({ user, status, token, login, logout, refreshUser }),
+    [user, status, token, login, logout, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

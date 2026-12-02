@@ -88,6 +88,26 @@ export function DashboardPage() {
             <ArrowRight aria-hidden="true" size={18} />
           </Link>
           {user.capabilities.includes('worker') && (
+            <>
+              <Link className="dashboard-card profile-entry-card" to="/jobs/discover">
+                <span className="dashboard-card-icon"><Search size={21} /></span>
+                <div>
+                  <h2>{t('jobs.discoverJobs', 'Discover jobs')}</h2>
+                  <p>{t('jobs.discoverJobsDescription', 'Search open requirements by occupation, location, or keywords.')}</p>
+                </div>
+                <ArrowRight aria-hidden="true" size={18} />
+              </Link>
+              <Link className="dashboard-card profile-entry-card" to="/jobs/recommended">
+                <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
+                <div>
+                  <h2>{t('matching.recommendations', 'Recommended jobs')}</h2>
+                  <p>{t('matching.recommendationsDescription', 'Open jobs ranked by how well they match your profile.')}</p>
+                </div>
+                <ArrowRight aria-hidden="true" size={18} />
+              </Link>
+            </>
+          )}
+          {user.capabilities.includes('worker') && (
             <Link className="dashboard-card profile-entry-card" to="/applications">
               <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
               <div>

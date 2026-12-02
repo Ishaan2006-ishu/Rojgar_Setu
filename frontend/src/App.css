@@ -285,6 +285,7 @@
 
 .submit-button {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 9px;
@@ -387,6 +388,18 @@
 .language-switcher button[aria-pressed='true'] {
   color: #fff;
   background: #176345;
+}
+
+.job-nav a,
+.profile-secondary-button,
+.submit-button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.profile-secondary-button {
+  flex-wrap: wrap;
 }
 
 .logout-button {

@@ -489,7 +489,7 @@ export function ProfilePage({ kind }) {
 
 function ProfilePageContent({ kind }) {
   const { t } = useLanguage();
-  const { token, user } = useAuth();
+  const { token, user, refreshUser } = useAuth();
   const isWorker = kind === 'worker';
   const title = isWorker
     ? t('profile.worker', 'Worker profile')
@@ -603,6 +603,13 @@ function ProfilePageContent({ kind }) {
       setProfile(updatedProfile);
       setForm(isWorker ? workerFormFromProfile(updatedProfile) : employerFormFromProfile(updatedProfile));
       setEditing(false);
+      if (!profile && refreshUser) {
+        try {
+          await refreshUser();
+        } catch (refreshError) {
+          setError(`${t('profile.accessRefreshError', 'Profile saved, but your access could not be updated. Reload the page to continue.')} ${getApiErrorMessage(refreshError)}`);
+        }
+      }
       setSuccess(t('profile.saved', '{{profile}} saved successfully.')
         .replace('{{profile}}', title));
     } catch (requestError) {

@@ -9,8 +9,9 @@ import {
   Plus,
   UsersRound,
 } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
+import { getDiscoverableJob } from '../api/discovery.js';
 import { RequirementForm } from '../components/RequirementForm.jsx';
 import { useAuth } from '../auth/useAuth.js';
 import { useLanguage } from '../i18n/useLanguage.js';
@@ -243,7 +244,9 @@ export function JobPostingPage() {
 export function JobDetailsPage() {
   const { language, t } = useLanguage();
   const { token, user } = useAuth();
+  const location = useLocation();
   const { id } = useParams();
+  const hasWorkerAccess = user?.capabilities?.includes('worker') ?? false;
   const [requirement, setRequirement] = useState(null);
   const [status, setStatus] = useState('loading');
   const [loadedId, setLoadedId] = useState(null);
@@ -253,7 +256,10 @@ export function JobDetailsPage() {
 
   useEffect(() => {
     let active = true;
-    jobsApi.getById(token, id)
+    const getDetails = location.state?.source === 'job-discovery' && hasWorkerAccess
+      ? getDiscoverableJob(token, id)
+      : jobsApi.getById(token, id);
+    getDetails
       .then((result) => {
         if (active) {
           setRequirement(result);
@@ -269,7 +275,7 @@ export function JobDetailsPage() {
         }
       });
     return () => { active = false; };
-  }, [id, token]);
+  }, [hasWorkerAccess, id, location.state, token]);
 
   if (status === 'loading' || loadedId !== id) {
     return <JobPageShell><div className="job-skeleton" role="status" aria-label={t('states.loadingJobDetails', 'Loading job details')}><span /><span /><span /></div></JobPageShell>;
@@ -284,7 +290,6 @@ export function JobDetailsPage() {
     : null;
   const closed = requirement.status !== 'open';
   const requirementKey = requirementId(requirement);
-  const hasWorkerAccess = user?.capabilities?.includes('worker') ?? false;
   const currentApplyDraft = applyDraft.requirementId === requirementKey
     ? applyDraft
     : { requirementId: requirementKey, message: '', offerAmount: '' };
@@ -555,6 +560,9 @@ export function EmployerJobsPage() {
                   <Link className="profile-secondary-button" to={`/jobs/${id}`}>{t('common.viewDetails', 'View details')} <ArrowRight size={15} /></Link>
                   {requirement.status === 'open' && (
                     <>
+                      <Link className="profile-secondary-button" to={`/employer/jobs/${id}/matches`}>
+                        <UsersRound size={15} /> {t('matching.findWorkers', 'Find recommended workers')}
+                      </Link>
                       <button className="profile-secondary-button" type="button" onClick={() => setEditingId(editingId === id ? null : id)}>{editingId === id ? t('jobs.cancelEdit', 'Cancel edit') : t('jobs.editRequirement', 'Edit requirement')}</button>
                       <button className="job-close-button" type="button" onClick={() => closeJob(requirement)}>{t('jobs.closeJob', 'Close job')}</button>
                     </>
