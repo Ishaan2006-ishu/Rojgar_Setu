@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './auth/AuthContext.jsx';
 import { CapabilityRoute, ProtectedRoute, PublicRoute } from './auth/RouteGuards.jsx';
@@ -20,6 +21,8 @@ import {
 } from './pages/JobPages.jsx';
 import './App.css';
 
+const ChatPage = lazy(() => import('./pages/ChatPage.jsx'));
+
 function App() {
   return (
     <BrowserRouter>
@@ -31,6 +34,14 @@ function App() {
           </Route>
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route
+              path="/chat"
+              element={(
+                <Suspense fallback={<main className="auth-loading" role="status">Loading conversations…</main>}>
+                  <ChatPage />
+                </Suspense>
+              )}
+            />
             <Route path="/profiles/worker" element={<ProfilePage kind="worker" />} />
             <Route path="/profiles/employer" element={<ProfilePage kind="employer" />} />
             <Route path="/discovery" element={<WorkerDiscovery />} />

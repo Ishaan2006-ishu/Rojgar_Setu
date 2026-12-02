@@ -7,6 +7,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { INVITATION_STATUS } from '../../services/invitations.js';
+import StartChatLink from '../chat/StartChatLink.jsx';
 import ConfirmationDialog from '../common/ConfirmationDialog.jsx';
 import InvitationStatusBadge from '../status/InvitationStatusBadge.jsx';
 
@@ -169,6 +170,14 @@ export default function InvitationCard({
             >
               Reject
             </ActionButton>
+          </div>
+        )}
+        {invitation?.status === INVITATION_STATUS.ACCEPTED && (
+          <div className="mt-5 flex flex-wrap gap-2">
+            <StartChatLink
+              contextType="invitation"
+              contextId={invitation?._id ?? invitation?.id}
+            />
           </div>
         )}
         {role === 'employer' && invitation?.status === INVITATION_STATUS.ACCEPTED && (

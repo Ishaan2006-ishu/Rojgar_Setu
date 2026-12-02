@@ -5,6 +5,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { APPLICATION_STATUS } from '../../services/applications.js';
+import StartChatLink from '../chat/StartChatLink.jsx';
 import ApplicationStatusBadge from '../status/ApplicationStatusBadge.jsx';
 
 function isRecord(value) {
@@ -160,6 +161,12 @@ export default function ApplicationCard({
           >
             Withdraw
           </ActionButton>
+        )}
+        {application?.status === APPLICATION_STATUS.ACCEPTED && (
+          <StartChatLink
+            contextType="application"
+            contextId={application?._id ?? application?.id}
+          />
         )}
         {role === 'employer' && application?.status === APPLICATION_STATUS.ACCEPTED && (
           hasHiring ? (
