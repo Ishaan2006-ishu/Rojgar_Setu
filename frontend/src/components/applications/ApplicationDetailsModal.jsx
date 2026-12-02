@@ -8,6 +8,8 @@ import {
   X,
 } from 'lucide-react';
 import { APPLICATION_STATUS } from '../../services/applications.js';
+import ErrorState from '../common/ErrorState.jsx';
+import LoadingState from '../common/LoadingState.jsx';
 import ApplicationStatusBadge from '../status/ApplicationStatusBadge.jsx';
 
 function isRecord(value) {
@@ -113,6 +115,9 @@ export default function ApplicationDetailsModal({
   worker: workerProp,
   employer: employerProp,
   isLoading = false,
+  detailsLoading = false,
+  detailsError = '',
+  onRetryDetails,
   onClose,
   onAccept,
   onReject,
@@ -147,9 +152,11 @@ export default function ApplicationDetailsModal({
 
   if (!isOpen || !application) return null;
 
-  const requirement = isRecord(application.requirement)
-    ? application.requirement
-    : requirementProp;
+  const requirement = isRecord(requirementProp)
+    ? { ...(isRecord(application.requirement) ? application.requirement : {}), ...requirementProp }
+    : isRecord(application.requirement)
+      ? application.requirement
+      : undefined;
   const worker = isRecord(application.worker) ? application.worker : workerProp;
   const employer = employerProp ?? requirement?.employer ?? application.employer;
   const isPending = application.status === APPLICATION_STATUS.PENDING;
@@ -204,6 +211,8 @@ export default function ApplicationDetailsModal({
         </header>
 
         <div id={detailsId} className="space-y-6 p-5 sm:p-7">
+          {detailsLoading && <LoadingState message="Loading complete job details..." />}
+          {detailsError && <ErrorState message={detailsError} onRetry={onRetryDetails} />}
           <section aria-labelledby={`${titleId}-requirement`}>
             <h3 id={`${titleId}-requirement`} className="mb-3 flex items-center gap-2 text-sm font-bold text-[#244238]">
               <BriefcaseBusiness aria-hidden="true" className="h-4 w-4 text-[#458568]" />
