@@ -10,7 +10,7 @@ const negotiationOfferSchema = new mongoose.Schema(
     },
     conversationId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Conversation',
+      ref: 'PrivateConversation',
     },
     proposedBy: {
       type: mongoose.Schema.Types.ObjectId,

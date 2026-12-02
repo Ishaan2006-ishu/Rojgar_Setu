@@ -55,6 +55,6 @@ conversationSchema.index(
 conversationSchema.index({ employerUserId: 1, lastMessageAt: -1, updatedAt: -1 });
 conversationSchema.index({ workerUserId: 1, lastMessageAt: -1, updatedAt: -1 });
 
-const Conversation = mongoose.model('Conversation', conversationSchema);
+const Conversation = mongoose.model('PrivateConversation', conversationSchema);
 
 export default Conversation;

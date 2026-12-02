@@ -36,7 +36,7 @@ const hiringSchema = new mongoose.Schema(
     },
     conversationId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Conversation',
+      ref: 'PrivateConversation',
     },
     title: { type: String, required: true, trim: true },
     compensationAmount: {
