@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { AuthContext } from '../auth/auth-context.js';
 import { applicationsApi } from '../services/applications.js';
 import { jobsApi } from '../services/jobs.js';
+import { getEmployerHirings } from '../services/hirings.js';
 import EmployerApplicationsPage from './EmployerApplicationsPage.jsx';
 
 vi.mock('../services/applications.js', () => ({
@@ -24,6 +25,12 @@ vi.mock('../services/jobs.js', () => ({
   jobsApi: {
     listMine: vi.fn(),
   },
+}));
+
+vi.mock('../services/hirings.js', () => ({
+  COMPENSATION_TYPES: ['Hourly', 'Daily', 'Monthly', 'Fixed'],
+  createHiring: vi.fn(),
+  getEmployerHirings: vi.fn(),
 }));
 
 const job = {
@@ -82,6 +89,7 @@ describe('EmployerApplicationsPage', () => {
     applicationsApi.listForRequirement.mockResolvedValue(response([pendingApplication]));
     applicationsApi.accept.mockResolvedValue({ ...pendingApplication, status: 'accepted' });
     applicationsApi.reject.mockResolvedValue({ ...pendingApplication, status: 'rejected' });
+    getEmployerHirings.mockResolvedValue(response([]));
   });
 
   it('loads job applications and shows the applicant profile details', async () => {
@@ -134,6 +142,30 @@ describe('EmployerApplicationsPage', () => {
     expect(screen.getByText('Ravi Singh')).toBeInTheDocument();
     expect(screen.queryByText('Asha Rao')).not.toBeInTheDocument();
     expect(applicationsApi.listForRequirement).toHaveBeenCalledOnce();
+  });
+
+  it('offers hiring for accepted applications and guards existing offers', async () => {
+    const acceptedApplication = {
+      ...pendingApplication,
+      status: 'accepted',
+      worker: { ...pendingApplication.worker, _id: 'worker-1' },
+    };
+    applicationsApi.listForRequirement.mockResolvedValue(response([acceptedApplication]));
+    renderPage();
+
+    expect(await screen.findByRole('button', { name: 'Initiate hiring' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Initiate hiring' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Create offer for Asha Rao');
+
+    cleanup();
+    getEmployerHirings.mockResolvedValue(response([{
+      _id: 'hiring-1',
+      applicationId: 'application-1',
+      status: 'Pending',
+    }]));
+    renderPage();
+    expect(await screen.findByText('Hiring offer already created')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Initiate hiring' })).not.toBeInTheDocument();
   });
 
   it('shows a retryable loading error and employer access feedback', async () => {

@@ -1,5 +1,11 @@
 import { useState } from 'react';
-import { ArrowRight, BriefcaseBusiness, LogOut, Search, UserRound } from 'lucide-react';
+import {
+  ArrowRight,
+  BriefcaseBusiness,
+  LogOut,
+  Search,
+  UserRound,
+} from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
@@ -75,7 +81,7 @@ export function DashboardPage() {
               <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
               <div>
                 <h2>My applications</h2>
-                <p>Track the jobs you have applied for.</p>
+                <p>Track submitted applications and their status.</p>
               </div>
               <ArrowRight aria-hidden="true" size={18} />
             </Link>
@@ -85,7 +91,7 @@ export function DashboardPage() {
               <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
               <div>
                 <h2>My invitations</h2>
-                <p>Review work invitations and respond to pending offers.</p>
+                <p>Review and respond to employer invitations.</p>
               </div>
               <ArrowRight aria-hidden="true" size={18} />
             </Link>
@@ -115,7 +121,7 @@ export function DashboardPage() {
               <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
               <div>
                 <h2>Received applications</h2>
-                <p>Review and respond to applications for your jobs.</p>
+                <p>Review applicants for your posted jobs.</p>
               </div>
               <ArrowRight aria-hidden="true" size={18} />
             </Link>
@@ -125,7 +131,7 @@ export function DashboardPage() {
               <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
               <div>
                 <h2>Sent invitations</h2>
-                <p>Track invitations you have sent to workers.</p>
+                <p>Track responses to the workers you invited.</p>
               </div>
               <ArrowRight aria-hidden="true" size={18} />
             </Link>
@@ -151,14 +157,36 @@ export function DashboardPage() {
             </Link>
           )}
           {user.capabilities.includes('employer') && (
-            <Link className="dashboard-card profile-entry-card" to="/discovery">
-              <span className="dashboard-card-icon"><UserRound size={21} /></span>
-              <div>
-                <h2>Find workers</h2>
-                <p>Search local worker profiles by skills and availability.</p>
-              </div>
-              <ArrowRight aria-hidden="true" size={18} />
-            </Link>
+            <>
+              <Link className="dashboard-card profile-entry-card" to="/discovery">
+                <span className="dashboard-card-icon"><UserRound size={21} /></span>
+                <div>
+                  <h2>Find workers</h2>
+                  <p>Search local worker profiles by skills and availability.</p>
+                </div>
+                <ArrowRight aria-hidden="true" size={18} />
+              </Link>
+              <Link className="dashboard-card profile-entry-card" to="/employer/hirings">
+                <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
+                <div>
+                  <h2>Hiring &amp; Agreements</h2>
+                  <p>Manage hiring offers and active work agreements.</p>
+                </div>
+                <ArrowRight aria-hidden="true" size={18} />
+              </Link>
+            </>
+          )}
+          {user.capabilities.includes('worker') && (
+            <>
+              <Link className="dashboard-card profile-entry-card" to="/hirings">
+                <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
+                <div>
+                  <h2>My Hiring Offers &amp; Agreements</h2>
+                  <p>Review offers and track your active agreements.</p>
+                </div>
+                <ArrowRight aria-hidden="true" size={18} />
+              </Link>
+            </>
           )}
         </div>
       </section>

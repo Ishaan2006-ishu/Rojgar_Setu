@@ -9,9 +9,7 @@ export const INVITATION_STATUS = Object.freeze({
 
 function listParams(filters = {}) {
   return Object.fromEntries(
-    ['page', 'limit']
-      .filter((key) => filters[key] !== '' && filters[key] !== undefined)
-      .map((key) => [key, filters[key]]),
+    Object.entries(filters).filter(([, value]) => value !== '' && value !== undefined),
   );
 }
 
@@ -57,6 +55,15 @@ export const invitationsApi = {
     const response = await api.post(
       `/requirements/${requirementId}/invitations`,
       payload,
+      withBearerToken(token),
+    );
+    return response.data.data;
+  },
+
+  async cancel(token, invitationId) {
+    const response = await api.patch(
+      `/invitations/${invitationId}/cancel`,
+      {},
       withBearerToken(token),
     );
     return response.data.data;

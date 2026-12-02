@@ -67,6 +67,8 @@ export default function ApplicationCard({
   onAccept,
   onReject,
   onWithdraw,
+  onInitiateHiring,
+  hasHiring = false,
 }) {
   const requirement = isRecord(application?.requirement)
     ? application.requirement
@@ -158,6 +160,21 @@ export default function ApplicationCard({
           >
             Withdraw
           </ActionButton>
+        )}
+        {role === 'employer' && application?.status === APPLICATION_STATUS.ACCEPTED && (
+          hasHiring ? (
+            <p className="m-0 self-center text-sm font-semibold text-[#176345]" role="status">
+              Hiring offer already created
+            </p>
+          ) : (
+            <ActionButton
+              variant="primary"
+              onClick={() => onInitiateHiring?.(application)}
+              disabled={isLoading || !onInitiateHiring}
+            >
+              Initiate hiring
+            </ActionButton>
+          )
         )}
       </div>
     </article>

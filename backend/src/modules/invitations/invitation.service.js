@@ -108,12 +108,10 @@ export async function sendInvitation(user, requirementId, input) {
   }
 }
 
-export async function listReceivedInvitations(user, { page, limit }) {
-  const workerProfile = await getWorkerProfile(user);
-  const filter = { workerProfile: workerProfile._id };
+async function paginateInvitations(filter, { page, limit }, populate) {
   const [items, total] = await Promise.all([
     Invitation.find(filter)
-      .populate('requirement')
+      .populate(populate)
       .sort(NEWEST_FIRST)
       .skip((page - 1) * limit)
       .limit(limit),
@@ -125,9 +123,21 @@ export async function listReceivedInvitations(user, { page, limit }) {
   };
 }
 
-export async function listSentInvitations(user, { page, limit }) {
+export async function listReceivedInvitations(user, { page, limit, status }) {
+  const workerProfile = await getWorkerProfile(user);
+  const filter = {
+    workerProfile: workerProfile._id,
+    ...(status && { status }),
+  };
+  return paginateInvitations(filter, { page, limit }, 'requirement');
+}
+
+export async function listSentInvitations(user, { page, limit, status }) {
   assertEmployer(user);
-  const filter = { employer: user._id };
+  const filter = {
+    employer: user._id,
+    ...(status && { status }),
+  };
   const [items, total] = await Promise.all([
     Invitation.find(filter)
       .populate('requirement')

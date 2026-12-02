@@ -65,6 +65,8 @@ export default function InvitationCard({
   isProcessing = false,
   onAccept,
   onReject,
+  onInitiateHiring,
+  hasHiring = false,
 }) {
   const [confirmationAction, setConfirmationAction] = useState(null);
   const requirement = isRecord(invitation?.requirement)
@@ -167,6 +169,23 @@ export default function InvitationCard({
             >
               Reject
             </ActionButton>
+          </div>
+        )}
+        {role === 'employer' && invitation?.status === INVITATION_STATUS.ACCEPTED && (
+          <div className="mt-5 flex flex-wrap gap-2">
+            {hasHiring ? (
+              <p className="m-0 self-center text-sm font-semibold text-[#176345]" role="status">
+                Hiring offer already created
+              </p>
+            ) : (
+              <ActionButton
+                variant="primary"
+                onClick={() => onInitiateHiring?.(invitation)}
+                disabled={!onInitiateHiring}
+              >
+                Initiate hiring
+              </ActionButton>
+            )}
           </div>
         )}
       </article>

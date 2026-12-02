@@ -9,10 +9,13 @@ import ConfirmationDialog from '../components/common/ConfirmationDialog.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
 import ErrorState from '../components/common/ErrorState.jsx';
 import LoadingState from '../components/common/LoadingState.jsx';
+import { HiringOfferForm } from '../components/hirings/HiringOfferForm.jsx';
 import { APPLICATION_STATUS, applicationsApi } from '../services/applications.js';
 import { jobsApi } from '../services/jobs.js';
+import { getEmployerHirings } from '../services/hirings.js';
 
 const PAGE_SIZE = 50;
+const ACTIVE_HIRING_STATUSES = new Set(['Pending', 'Accepted', 'Active']);
 
 const statusFilters = [
   { value: 'all', label: 'All' },
@@ -23,6 +26,15 @@ const statusFilters = [
 
 function itemId(item) {
   return item?._id ?? item?.id;
+}
+
+function referenceId(reference) {
+  return reference && typeof reference === 'object' ? itemId(reference) : reference;
+}
+
+function matchesHiring(hiring, applicationId) {
+  return ACTIVE_HIRING_STATUSES.has(hiring.status)
+    && String(referenceId(hiring.applicationId)) === String(applicationId);
 }
 
 function isValidListResponse(result) {
@@ -72,18 +84,20 @@ function EmployerApplicationsHeader() {
   );
 }
 
-export default function EmployerApplicationsPage() {
+export function EmployerApplicationsPage() {
   const { token, user } = useAuth();
   const hasEmployerAccess = user?.capabilities?.includes('employer') ?? false;
   const [jobs, setJobs] = useState([]);
   const [selectedJobId, setSelectedJobId] = useState('');
   const [jobFetchState, setJobFetchState] = useState(null);
   const [applications, setApplications] = useState([]);
+  const [hirings, setHirings] = useState([]);
   const [applicationFetchState, setApplicationFetchState] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all');
   const [jobsReloadKey, setJobsReloadKey] = useState(0);
   const [applicationsReloadKey, setApplicationsReloadKey] = useState(0);
   const [selectedApplicationId, setSelectedApplicationId] = useState(null);
+  const [selectedHiringApplication, setSelectedHiringApplication] = useState(null);
   const [reviewAction, setReviewAction] = useState(null);
   const [isReviewing, setIsReviewing] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
@@ -116,10 +130,14 @@ export default function EmployerApplicationsPage() {
     if (!hasEmployerAccess) return undefined;
 
     let active = true;
-    loadAllPages((authToken, params) => jobsApi.listMine(authToken, params), token)
-      .then((result) => {
+    Promise.all([
+      loadAllPages((authToken, params) => jobsApi.listMine(authToken, params), token),
+      loadAllPages((authToken, params) => getEmployerHirings(authToken, params), token),
+    ])
+      .then(([result, hiringRecords]) => {
         if (!active) return;
         setJobs(result);
+        setHirings(hiringRecords);
         setSelectedJobId((current) => (
           current && result.some((job) => String(itemId(job)) === String(current))
             ? current
@@ -223,6 +241,23 @@ export default function EmployerApplicationsPage() {
     }
   }
 
+  function onHiringCreated(hiring) {
+    setHirings((current) => [hiring, ...current]);
+    setSelectedHiringApplication(null);
+    setSuccessMessage('Hiring offer created. View hiring agreements');
+  }
+
+  const hiringRequirement = selectedHiringApplication?.requirement ?? selectedJob;
+  const hiringWorker = selectedHiringApplication?.worker;
+  const workerForOffer = hiringWorker && {
+    ...hiringWorker,
+    id: itemId(hiringWorker),
+    displayName: hiringWorker.userId?.name
+      ?? hiringWorker.name
+      ?? hiringWorker.displayName
+      ?? 'Worker',
+  };
+
   if (!hasEmployerAccess) {
     return (
       <main className="dashboard-page">
@@ -310,7 +345,9 @@ export default function EmployerApplicationsPage() {
         {loadState === 'error' && <ErrorState message={loadError} onRetry={retryLoading} />}
         {loadState === 'ready' && successMessage && (
           <div className="mb-5 rounded-xl border border-[#b8dfc7] bg-[#f3fbf5] px-4 py-3 text-sm font-medium text-[#246340]" role="status">
-            {successMessage}
+            {successMessage.startsWith('Hiring offer created')
+              ? <>Hiring offer created. <Link className="font-semibold underline" to="/employer/hirings">View hiring agreements</Link></>
+              : successMessage}
           </div>
         )}
         {loadState === 'ready' && actionError && (
@@ -356,6 +393,8 @@ export default function EmployerApplicationsPage() {
                 onViewDetails={(item) => setSelectedApplicationId(itemId(item))}
                 onAccept={(item) => requestReview(item, APPLICATION_STATUS.ACCEPTED)}
                 onReject={(item) => requestReview(item, APPLICATION_STATUS.REJECTED)}
+                onInitiateHiring={setSelectedHiringApplication}
+                hasHiring={hirings.some((hiring) => matchesHiring(hiring, itemId(application)))}
               />
             ))}
           </div>
@@ -375,6 +414,18 @@ export default function EmployerApplicationsPage() {
         />
       )}
 
+      {selectedHiringApplication && workerForOffer && (
+        <HiringOfferForm
+          isOpen
+          onClose={() => setSelectedHiringApplication(null)}
+          worker={workerForOffer}
+          jobId={referenceId(hiringRequirement)}
+          applicationId={itemId(selectedHiringApplication)}
+          defaultTitle={hiringRequirement?.title ?? ''}
+          onSuccess={onHiringCreated}
+        />
+      )}
+
       <ConfirmationDialog
         isOpen={Boolean(pendingReviewApplication)}
         title={reviewAction?.decision === APPLICATION_STATUS.ACCEPTED ? 'Accept this application?' : 'Reject this application?'}
@@ -389,3 +440,5 @@ export default function EmployerApplicationsPage() {
     </main>
   );
 }
+
+export default EmployerApplicationsPage;

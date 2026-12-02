@@ -360,6 +360,50 @@ describe('worker invitations API', () => {
     assert.equal(rejected.body.data.status, 'rejected');
   });
 
+  it('lists sent invitations only for the employer that created them', async () => {
+    const requirement = await createRequirement();
+    const first = await sendInvitation(requirement._id);
+    const secondRequirement = await createRequirement();
+    const second = await sendInvitation(secondRequirement._id, otherWorkerProfile._id);
+    assert.equal(first.status, 201);
+    assert.equal(second.status, 201);
+
+    const accepted = await call(
+      'PATCH',
+      `/api/invitations/${first.body.data._id}/response`,
+      { as: 'worker', body: { decision: 'accepted' } },
+    );
+    assert.equal(accepted.body.data.status, 'accepted');
+
+    const sent = await call('GET', '/api/invitations/sent?page=1&limit=1', {
+      as: 'employer',
+    });
+    assert.equal(sent.status, 200);
+    assert.equal(sent.body.data.length, 1);
+    assert.equal(sent.body.meta.total, 2);
+    assert.equal(sent.body.meta.totalPages, 2);
+
+    const acceptedOnly = await call(
+      'GET',
+      '/api/invitations/sent?status=accepted',
+      { as: 'employer' },
+    );
+    assert.equal(acceptedOnly.status, 200);
+    assert.equal(acceptedOnly.body.data.length, 1);
+    assert.equal(acceptedOnly.body.data[0]._id, first.body.data._id);
+
+    const otherEmployerList = await call('GET', '/api/invitations/sent', {
+      as: 'otherEmployer',
+    });
+    assert.equal(otherEmployerList.status, 200);
+    assert.equal(otherEmployerList.body.data.length, 0);
+
+    const workerAccess = await call('GET', '/api/invitations/sent', {
+      as: 'worker',
+    });
+    assert.equal(workerAccess.status, 403);
+  });
+
   it('prevents overfilling, expires stale invitations and rejects cancelled ones', async () => {
     const requirement = await createRequirement(1);
     const first = await sendInvitation(requirement._id);
@@ -474,6 +518,11 @@ describe('worker invitations API', () => {
       as: 'employer',
     });
     assert.equal(invalidSentPage.status, 400);
+
+    const invalidStatus = await call('GET', '/api/invitations/sent?status=unknown', {
+      as: 'employer',
+    });
+    assert.equal(invalidStatus.status, 400);
 
     const invalidDecision = await call(
       'PATCH',

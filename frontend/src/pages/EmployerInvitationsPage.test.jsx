@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthContext } from '../auth/auth-context.js';
 import { invitationsApi } from '../services/invitations.js';
+import { getEmployerHirings } from '../services/hirings.js';
 import EmployerInvitationsPage from './EmployerInvitationsPage.jsx';
 
 vi.mock('../services/invitations.js', () => ({
@@ -15,6 +16,12 @@ vi.mock('../services/invitations.js', () => ({
   invitationsApi: {
     listSent: vi.fn(),
   },
+}));
+
+vi.mock('../services/hirings.js', () => ({
+  COMPENSATION_TYPES: ['Hourly', 'Daily', 'Monthly', 'Fixed'],
+  createHiring: vi.fn(),
+  getEmployerHirings: vi.fn(),
 }));
 
 const pendingInvitation = {
@@ -62,6 +69,7 @@ describe('EmployerInvitationsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     invitationsApi.listSent.mockResolvedValue(response([pendingInvitation]));
+    getEmployerHirings.mockResolvedValue(response([]));
   });
 
   it('fetches all sent invitations and filters them locally', async () => {
@@ -109,5 +117,29 @@ describe('EmployerInvitationsPage', () => {
     renderPage({ capabilities: ['worker'] });
     expect(screen.getByRole('heading', { name: 'Employer access required' })).toBeInTheDocument();
     expect(invitationsApi.listSent).not.toHaveBeenCalled();
+  });
+
+  it('offers hiring for accepted invitations and guards existing offers', async () => {
+    const acceptedInvitation = {
+      ...pendingInvitation,
+      status: 'accepted',
+      workerProfile: { ...pendingInvitation.workerProfile, _id: 'worker-1' },
+    };
+    invitationsApi.listSent.mockResolvedValue(response([acceptedInvitation]));
+    renderPage();
+
+    expect(await screen.findByRole('button', { name: 'Initiate hiring' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Initiate hiring' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Create offer for Asha Rao');
+
+    cleanup();
+    getEmployerHirings.mockResolvedValue(response([{
+      _id: 'hiring-1',
+      invitationId: 'invitation-1',
+      status: 'Pending',
+    }]));
+    renderPage();
+    expect(await screen.findByText('Hiring offer already created')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Initiate hiring' })).not.toBeInTheDocument();
   });
 });

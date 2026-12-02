@@ -22,18 +22,34 @@ async function updateApplicationStatus(token, applicationId, status) {
   return response.data.data;
 }
 
+async function applyToRequirement(token, requirementId, payload = {}) {
+  const response = await api.post(
+    `/requirements/${requirementId}/applications`,
+    payload,
+    withBearerToken(token),
+  );
+  return response.data.data;
+}
+
 export const applicationsApi = {
   async apply(token, requirementId, payload = {}) {
-    const response = await api.post(
-      `/requirements/${requirementId}/applications`,
-      payload,
-      withBearerToken(token),
-    );
-    return response.data.data;
+    return applyToRequirement(token, requirementId, payload);
+  },
+
+  async applyToRequirement(token, requirementId, payload = {}) {
+    return applyToRequirement(token, requirementId, payload);
   },
 
   async listMine(token, filters = {}) {
     const response = await api.get('/applications/me', {
+      ...withBearerToken(token),
+      params: listParams(filters),
+    });
+    return response.data;
+  },
+
+  async listForRequirement(token, requirementId, filters = {}) {
+    const response = await api.get(`/requirements/${requirementId}/applications`, {
       ...withBearerToken(token),
       params: listParams(filters),
     });
@@ -47,14 +63,6 @@ export const applicationsApi = {
       withBearerToken(token),
     );
     return response.data.data;
-  },
-
-  async listForRequirement(token, requirementId, filters = {}) {
-    const response = await api.get(`/requirements/${requirementId}/applications`, {
-      ...withBearerToken(token),
-      params: listParams(filters),
-    });
-    return response.data;
   },
 
   async updateStatus(token, applicationId, status) {

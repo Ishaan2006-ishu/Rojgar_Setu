@@ -1,0 +1,150 @@
+import { useEffect, useId } from 'react';
+import { X } from 'lucide-react';
+import { formatCompensation } from '../../services/hirings.js';
+import { HiringStatusBadge } from '../status/HiringStatusBadge.jsx';
+
+function counterpartFor(hiring, role) {
+  if (role === 'employer') {
+    const worker = hiring.workerId;
+    return {
+      label: 'Worker',
+      name: worker?.userId?.name ?? worker?.displayName ?? worker?.name ?? 'Worker',
+      occupation: worker?.occupation,
+      experience: worker?.experienceYears,
+      location: [worker?.location?.area, worker?.location?.city].filter(Boolean).join(', '),
+      skills: worker?.skills,
+    };
+  }
+
+  const employer = hiring.employerId;
+  return {
+    label: 'Employer',
+    name: employer?.displayName
+      ?? employer?.companyName
+      ?? employer?.name
+      ?? 'Employer',
+    occupation: employer?.businessCategory,
+    experience: undefined,
+    location: [employer?.location?.area, employer?.location?.city].filter(Boolean).join(', '),
+  };
+}
+
+function formatDate(value, includeTime = false) {
+  if (!value) return 'Not specified';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Not specified';
+  return new Intl.DateTimeFormat(
+    undefined,
+    includeTime
+      ? { dateStyle: 'medium', timeStyle: 'short' }
+      : { dateStyle: 'medium' },
+  ).format(date);
+}
+
+function Detail({ label, children }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs font-semibold uppercase tracking-wide text-[#71817a]">{label}</dt>
+      <dd className="mt-1 break-words text-sm leading-6 text-[#28443a]">{children}</dd>
+    </div>
+  );
+}
+
+export function HiringDetailsModal({ isOpen, hiring, role, onClose }) {
+  const titleId = useId();
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') onClose();
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen || !hiring) return null;
+
+  const counterpart = counterpartFor(hiring, role);
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-[#103b31]/55 p-2 sm:items-center sm:p-6"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="max-h-[94vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#e3ebe5] bg-white p-5 shadow-2xl sm:max-h-[90vh] sm:p-8"
+      >
+        <header className="flex items-start justify-between gap-4">
+          <div>
+            <p className="form-eyebrow">Hiring agreement</p>
+            <h2 id={titleId} className="m-0 text-xl font-bold tracking-tight text-[#18372e] sm:text-2xl">
+              {hiring.title || 'Hiring agreement'}
+            </h2>
+          </div>
+          <button
+            type="button"
+            aria-label="Close hiring details"
+            className="profile-secondary-button !w-10 !min-w-10 !px-0"
+            onClick={onClose}
+          >
+            <X size={18} />
+          </button>
+        </header>
+
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <HiringStatusBadge status={hiring.status} />
+          <p className="m-0 text-sm font-semibold text-[#176345]">
+            {formatCompensation(hiring.compensationAmount, hiring.compensationType)}
+          </p>
+        </div>
+
+        <section className="mt-6 rounded-xl border border-[#e5ece7] p-4 sm:p-5">
+          <h3 className="m-0 text-sm font-bold text-[#244238]">{counterpart.label} details</h3>
+          <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Detail label="Name">{counterpart.name}</Detail>
+            {counterpart.occupation && (
+              <Detail label={role === 'employer' ? 'Occupation' : 'Business category'}>
+                {counterpart.occupation}
+              </Detail>
+            )}
+            {counterpart.experience !== undefined && (
+              <Detail label="Experience">{counterpart.experience} years</Detail>
+            )}
+            {counterpart.location && <Detail label="Location">{counterpart.location}</Detail>}
+            {counterpart.skills?.length > 0 && (
+              <Detail label="Skills">{counterpart.skills.join(', ')}</Detail>
+            )}
+          </dl>
+        </section>
+
+        <section className="mt-4 rounded-xl border border-[#e5ece7] p-4 sm:p-5">
+          <h3 className="m-0 text-sm font-bold text-[#244238]">Agreement details</h3>
+          <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Detail label="Compensation">
+              {formatCompensation(hiring.compensationAmount, hiring.compensationType)}
+            </Detail>
+            <Detail label="Work duration">{hiring.workDuration || 'Not specified'}</Detail>
+            <Detail label="Start date">{formatDate(hiring.startDate)}</Detail>
+            <Detail label="End date">{formatDate(hiring.endDate)}</Detail>
+            <div className="sm:col-span-2">
+              <Detail label="Agreed terms">{hiring.terms || 'No additional terms'}</Detail>
+            </div>
+            <Detail label="Created">{formatDate(hiring.createdAt, true)}</Detail>
+            <Detail label="Last updated">{formatDate(hiring.updatedAt, true)}</Detail>
+          </dl>
+        </section>
+
+        <div className="mt-6 flex justify-end">
+          <button className="profile-secondary-button" type="button" onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}

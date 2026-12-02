@@ -6,10 +6,13 @@ import { useAuth } from '../auth/useAuth.js';
 import EmptyState from '../components/common/EmptyState.jsx';
 import ErrorState from '../components/common/ErrorState.jsx';
 import LoadingState from '../components/common/LoadingState.jsx';
+import { HiringOfferForm } from '../components/hirings/HiringOfferForm.jsx';
 import InvitationCard from '../components/invitations/InvitationCard.jsx';
 import { INVITATION_STATUS, invitationsApi } from '../services/invitations.js';
+import { getEmployerHirings } from '../services/hirings.js';
 
 const PAGE_SIZE = 50;
+const ACTIVE_HIRING_STATUSES = new Set(['Pending', 'Accepted', 'Active']);
 
 const statusFilters = [
   { value: 'all', label: 'All' },
@@ -22,6 +25,17 @@ function invitationId(invitation) {
   return invitation?._id ?? invitation?.id;
 }
 
+function referenceId(reference) {
+  return reference && typeof reference === 'object'
+    ? reference._id ?? reference.id
+    : reference;
+}
+
+function matchesHiring(hiring, invitationIdValue) {
+  return ACTIVE_HIRING_STATUSES.has(hiring.status)
+    && String(referenceId(hiring.invitationId)) === String(invitationIdValue);
+}
+
 function isValidListResponse(result) {
   return Array.isArray(result?.data)
     && Number.isInteger(result?.meta?.totalPages)
@@ -29,25 +43,25 @@ function isValidListResponse(result) {
 }
 
 function getLoadErrorMessage(error) {
-  return error instanceof Error && error.message === 'The invitations response was incomplete. Please try again.'
+  return error instanceof Error && error.message === 'The list response was incomplete. Please try again.'
     ? error.message
     : getApiErrorMessage(error);
 }
 
-async function fetchAllSentInvitations(token) {
-  const firstPage = await invitationsApi.listSent(token, { page: 1, limit: PAGE_SIZE });
+async function fetchAllPages(fetchPage, token) {
+  const firstPage = await fetchPage(token, { page: 1, limit: PAGE_SIZE });
   if (!isValidListResponse(firstPage)) {
-    throw new Error('The invitations response was incomplete. Please try again.');
+    throw new Error('The list response was incomplete. Please try again.');
   }
-  const invitations = [...firstPage.data];
+  const items = [...firstPage.data];
   for (let page = 2; page <= firstPage.meta.totalPages; page += 1) {
-    const result = await invitationsApi.listSent(token, { page, limit: PAGE_SIZE });
+    const result = await fetchPage(token, { page, limit: PAGE_SIZE });
     if (!isValidListResponse(result)) {
-      throw new Error('The invitations response was incomplete. Please try again.');
+      throw new Error('The list response was incomplete. Please try again.');
     }
-    invitations.push(...result.data);
+    items.push(...result.data);
   }
-  return invitations;
+  return items;
 }
 
 function EmployerInvitationsHeader() {
@@ -69,23 +83,30 @@ function EmployerInvitationsHeader() {
   );
 }
 
-export default function EmployerInvitationsPage() {
+export function EmployerInvitationsPage() {
   const { token, user } = useAuth();
   const hasEmployerAccess = user?.capabilities?.includes('employer') ?? false;
   const [invitations, setInvitations] = useState([]);
+  const [hirings, setHirings] = useState([]);
   const [fetchState, setFetchState] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all');
   const [reloadKey, setReloadKey] = useState(0);
+  const [selectedInvitation, setSelectedInvitation] = useState(null);
+  const [successMessage, setSuccessMessage] = useState(false);
   const requestKey = `${token ?? ''}:${reloadKey}`;
 
   useEffect(() => {
     if (!hasEmployerAccess) return undefined;
 
     let active = true;
-    fetchAllSentInvitations(token)
-      .then((result) => {
+    Promise.all([
+      fetchAllPages((authToken, params) => invitationsApi.listSent(authToken, params), token),
+      fetchAllPages((authToken, params) => getEmployerHirings(authToken, params), token),
+    ])
+      .then(([result, hiringRecords]) => {
         if (!active) return;
         setInvitations(result);
+        setHirings(hiringRecords);
         setFetchState({ key: requestKey, status: 'ready' });
       })
       .catch((requestError) => {
@@ -108,6 +129,22 @@ export default function EmployerInvitationsPage() {
   const visibleInvitations = invitations.filter(
     (invitation) => statusFilter === 'all' || invitation.status === statusFilter,
   );
+  const selectedRequirement = selectedInvitation?.requirement;
+  const selectedWorker = selectedInvitation?.workerProfile;
+  const workerForOffer = selectedWorker && {
+    ...selectedWorker,
+    id: referenceId(selectedWorker),
+    displayName: selectedWorker.userId?.name
+      ?? selectedWorker.name
+      ?? selectedWorker.displayName
+      ?? 'Worker',
+  };
+
+  function onHiringCreated(hiring) {
+    setHirings((current) => [hiring, ...current]);
+    setSelectedInvitation(null);
+    setSuccessMessage(true);
+  }
 
   if (!hasEmployerAccess) {
     return (
@@ -140,6 +177,12 @@ export default function EmployerInvitationsPage() {
             <BriefcaseBusiness size={16} /> Find workers
           </Link>
         </div>
+
+        {successMessage && (
+          <div className="mb-5 rounded-xl border border-[#b8dfc7] bg-[#f3fbf5] px-4 py-3 text-sm font-medium text-[#246340]" role="status">
+            Hiring offer created. <Link className="font-semibold underline" to="/employer/hirings">View hiring agreements</Link>
+          </div>
+        )}
 
         <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Filter invitations by status">
           {statusFilters.map(({ value, label }) => (
@@ -193,11 +236,26 @@ export default function EmployerInvitationsPage() {
                 key={invitationId(invitation)}
                 invitation={invitation}
                 role="employer"
+                onInitiateHiring={setSelectedInvitation}
+                hasHiring={hirings.some((hiring) => matchesHiring(hiring, invitationId(invitation)))}
               />
             ))}
           </div>
         )}
       </section>
+      {selectedInvitation && workerForOffer && (
+        <HiringOfferForm
+          isOpen
+          onClose={() => setSelectedInvitation(null)}
+          worker={workerForOffer}
+          jobId={referenceId(selectedRequirement)}
+          invitationId={invitationId(selectedInvitation)}
+          defaultTitle={selectedRequirement?.title ?? ''}
+          onSuccess={onHiringCreated}
+        />
+      )}
     </main>
   );
 }
+
+export default EmployerInvitationsPage;
