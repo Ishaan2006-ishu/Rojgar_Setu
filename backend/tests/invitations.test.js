@@ -228,12 +228,15 @@ describe('worker invitations API', () => {
     return response.body.data;
   }
 
-  async function sendInvitation(requirementId, profileId = workerProfile._id) {
+  async function sendInvitationAs(as, requirementId, profileId = workerProfile._id) {
     return call('POST', `/api/requirements/${requirementId}/invitations`, {
-      as: 'employer',
+      as,
       body: { workerProfileId: String(profileId), message: 'Please join our team.' },
     });
   }
+
+  const sendInvitation = (requirementId, profileId = workerProfile._id) =>
+    sendInvitationAs('employer', requirementId, profileId);
 
   before(async () => {
     requirements.install();
@@ -407,6 +410,53 @@ describe('worker invitations API', () => {
     assert.equal(expiredResponse.status, 409);
   });
 
+  it('lists only the employer’s sent invitations with pagination', async () => {
+    const firstRequirement = await createRequirement();
+    const firstSent = await sendInvitation(firstRequirement._id);
+    const secondRequirement = await createRequirement();
+    const secondSent = await sendInvitation(secondRequirement._id, otherWorkerProfile._id);
+
+    const otherRequirementResponse = await call('POST', '/api/requirements', {
+      as: 'otherEmployer',
+      body: validRequirement(),
+    });
+    assert.equal(otherRequirementResponse.status, 201);
+    const otherSent = await sendInvitationAs(
+      'otherEmployer',
+      otherRequirementResponse.body.data._id,
+      otherWorkerProfile._id,
+    );
+    assert.equal(otherSent.status, 201);
+
+    const firstPage = await call('GET', '/api/invitations/sent?page=1&limit=1', {
+      as: 'employer',
+    });
+    assert.equal(firstPage.status, 200);
+    assert.equal(firstPage.body.meta.total, 2);
+    assert.equal(firstPage.body.meta.totalPages, 2);
+    assert.equal(firstPage.body.data.length, 1);
+
+    const secondPage = await call('GET', '/api/invitations/sent?page=2&limit=1', {
+      as: 'employer',
+    });
+    assert.equal(secondPage.body.data.length, 1);
+    assert.notEqual(firstPage.body.data[0]._id, secondPage.body.data[0]._id);
+    assert.deepEqual(
+      [firstPage.body.data[0]._id, secondPage.body.data[0]._id].sort(),
+      [firstSent.body.data._id, secondSent.body.data._id].sort(),
+    );
+
+    const workerResult = await call('GET', '/api/invitations/sent', { as: 'worker' });
+    assert.equal(workerResult.status, 403);
+    const otherEmployerResult = await call('GET', '/api/invitations/sent', {
+      as: 'otherEmployer',
+    });
+    assert.equal(otherEmployerResult.body.data.length, 1);
+    assert.equal(otherEmployerResult.body.data[0]._id, otherSent.body.data._id);
+    const unauthenticated = await call('GET', '/api/invitations/sent');
+    assert.equal(unauthenticated.status, 401);
+  });
+
   it('validates invitation input and pagination', async () => {
     const requirement = await createRequirement();
     const invalidInvite = await call(
@@ -420,6 +470,10 @@ describe('worker invitations API', () => {
       as: 'worker',
     });
     assert.equal(invalidPage.status, 400);
+    const invalidSentPage = await call('GET', '/api/invitations/sent?page=0', {
+      as: 'employer',
+    });
+    assert.equal(invalidSentPage.status, 400);
 
     const invalidDecision = await call(
       'PATCH',

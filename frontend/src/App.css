@@ -1429,6 +1429,21 @@
   font-size: 12px;
 }
 
+.job-apply-message p {
+  margin: 0 0 7px;
+}
+
+.job-apply-message a {
+  color: #176345;
+  font-weight: 650;
+}
+
+.job-application-form {
+  display: grid;
+  width: min(100%, 520px);
+  gap: 14px;
+}
+
 .employer-job-card {
   gap: 17px;
 }

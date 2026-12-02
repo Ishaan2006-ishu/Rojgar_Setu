@@ -19,7 +19,7 @@ const NEWEST_FIRST = { createdAt: -1, _id: -1 };
 // What each side may see of the other. Keep these as allow-lists.
 const REQUIREMENT_SUMMARY_FIELDS = 'title status pricing schedule';
 const WORKER_SUMMARY_FIELDS =
-  'occupation skills experienceYears expectedCompensation availability location.area location.city bio';
+  'occupation skills experienceYears expectedCompensation availability location.area location.city bio userId';
 
 const isSameId = (left, right) => String(left) === String(right);
 
@@ -135,7 +135,11 @@ export async function listRequirementApplications(user, requirementId, { page, l
   assertEmployer(user);
   const requirement = await loadOwnedRequirement(user, requirementId);
   const filter = { requirement: requirement._id, ...(status && { status }) };
-  return paginate(filter, { page, limit }, { path: 'worker', select: WORKER_SUMMARY_FIELDS });
+  return paginate(filter, { page, limit }, {
+    path: 'worker',
+    select: WORKER_SUMMARY_FIELDS,
+    populate: { path: 'userId', select: 'name' },
+  });
 }
 
 async function transitionApplication(application, changes) {

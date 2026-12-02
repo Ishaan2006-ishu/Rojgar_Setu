@@ -417,8 +417,9 @@ describe('job applications API', () => {
       });
       const { worker } = result.body.data[0];
       assert.equal(worker.occupation, 'Plumber');
+      assert.equal(worker.name, workers[0].user.name);
       assert.deepEqual(worker.location, { area: 'Sector 21', city: 'Noida' });
-      for (const field of ['userId', 'email', 'name', 'profileStatus', 'preferredRadiusKm']) {
+      for (const field of ['userId', 'email', 'profileStatus', 'preferredRadiusKm']) {
         assert.equal(worker[field], undefined, field);
       }
       assert.doesNotMatch(JSON.stringify(result.body), /coordinates|passwordHash|@example\.com/);

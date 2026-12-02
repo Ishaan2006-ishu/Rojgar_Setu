@@ -70,38 +70,86 @@ export function DashboardPage() {
             </div>
             <ArrowRight aria-hidden="true" size={18} />
           </Link>
-          <Link className="dashboard-card profile-entry-card" to="/jobs/new">
-            <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
-            <div>
-              <h2>Post a job</h2>
-              <p>Share a work requirement with local workers.</p>
-            </div>
-            <ArrowRight aria-hidden="true" size={18} />
-          </Link>
-          <Link className="dashboard-card profile-entry-card" to="/employer/jobs">
-            <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
-            <div>
-              <h2>My posted jobs</h2>
-              <p>Edit or close requirements you have posted.</p>
-            </div>
-            <ArrowRight aria-hidden="true" size={18} />
-          </Link>
-          <Link className="dashboard-card profile-entry-card" to="/profiles/worker">
-            <span className="dashboard-card-icon"><UserRound size={21} /></span>
-            <div>
-              <h2>Worker profile</h2>
-              <p>Showcase your skills, location, and availability.</p>
-            </div>
-            <ArrowRight aria-hidden="true" size={18} />
-          </Link>
-          <Link className="dashboard-card profile-entry-card" to="/profiles/employer">
-            <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
-            <div>
-              <h2>Employer profile</h2>
-              <p>Tell local workers about your hiring needs.</p>
-            </div>
-            <ArrowRight aria-hidden="true" size={18} />
-          </Link>
+          {user.capabilities.includes('worker') && (
+            <Link className="dashboard-card profile-entry-card" to="/applications">
+              <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
+              <div>
+                <h2>My applications</h2>
+                <p>Track the jobs you have applied for.</p>
+              </div>
+              <ArrowRight aria-hidden="true" size={18} />
+            </Link>
+          )}
+          {user.capabilities.includes('worker') && (
+            <Link className="dashboard-card profile-entry-card" to="/invitations">
+              <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
+              <div>
+                <h2>My invitations</h2>
+                <p>Review work invitations and respond to pending offers.</p>
+              </div>
+              <ArrowRight aria-hidden="true" size={18} />
+            </Link>
+          )}
+          {user.capabilities.includes('employer') && (
+            <Link className="dashboard-card profile-entry-card" to="/jobs/new">
+              <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
+              <div>
+                <h2>Post a job</h2>
+                <p>Share a work requirement with local workers.</p>
+              </div>
+              <ArrowRight aria-hidden="true" size={18} />
+            </Link>
+          )}
+          {user.capabilities.includes('employer') && (
+            <Link className="dashboard-card profile-entry-card" to="/employer/jobs">
+              <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
+              <div>
+                <h2>My posted jobs</h2>
+                <p>Edit or close requirements you have posted.</p>
+              </div>
+              <ArrowRight aria-hidden="true" size={18} />
+            </Link>
+          )}
+          {user.capabilities.includes('employer') && (
+            <Link className="dashboard-card profile-entry-card" to="/employer/applications">
+              <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
+              <div>
+                <h2>Received applications</h2>
+                <p>Review and respond to applications for your jobs.</p>
+              </div>
+              <ArrowRight aria-hidden="true" size={18} />
+            </Link>
+          )}
+          {user.capabilities.includes('employer') && (
+            <Link className="dashboard-card profile-entry-card" to="/employer/invitations">
+              <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
+              <div>
+                <h2>Sent invitations</h2>
+                <p>Track invitations you have sent to workers.</p>
+              </div>
+              <ArrowRight aria-hidden="true" size={18} />
+            </Link>
+          )}
+          {user.capabilities.includes('worker') && (
+            <Link className="dashboard-card profile-entry-card" to="/profiles/worker">
+              <span className="dashboard-card-icon"><UserRound size={21} /></span>
+              <div>
+                <h2>Worker profile</h2>
+                <p>Showcase your skills, location, and availability.</p>
+              </div>
+              <ArrowRight aria-hidden="true" size={18} />
+            </Link>
+          )}
+          {user.capabilities.includes('employer') && (
+            <Link className="dashboard-card profile-entry-card" to="/profiles/employer">
+              <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
+              <div>
+                <h2>Employer profile</h2>
+                <p>Tell local workers about your hiring needs.</p>
+              </div>
+              <ArrowRight aria-hidden="true" size={18} />
+            </Link>
+          )}
           {user.capabilities.includes('employer') && (
             <Link className="dashboard-card profile-entry-card" to="/discovery">
               <span className="dashboard-card-icon"><UserRound size={21} /></span>

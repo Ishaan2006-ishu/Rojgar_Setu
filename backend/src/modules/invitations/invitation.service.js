@@ -13,6 +13,8 @@ import {
 import Invitation from './invitation.model.js';
 
 const NEWEST_FIRST = { createdAt: -1, _id: -1 };
+const WORKER_SUMMARY_FIELDS =
+  'occupation skills experienceYears expectedCompensation availability location.area location.city bio userId';
 
 async function withSchemaValidation(operation) {
   try {
@@ -112,6 +114,28 @@ export async function listReceivedInvitations(user, { page, limit }) {
   const [items, total] = await Promise.all([
     Invitation.find(filter)
       .populate('requirement')
+      .sort(NEWEST_FIRST)
+      .skip((page - 1) * limit)
+      .limit(limit),
+    Invitation.countDocuments(filter),
+  ]);
+  return {
+    items,
+    meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+  };
+}
+
+export async function listSentInvitations(user, { page, limit }) {
+  assertEmployer(user);
+  const filter = { employer: user._id };
+  const [items, total] = await Promise.all([
+    Invitation.find(filter)
+      .populate('requirement')
+      .populate({
+        path: 'workerProfile',
+        select: WORKER_SUMMARY_FIELDS,
+        populate: { path: 'userId', select: 'name' },
+      })
       .sort(NEWEST_FIRST)
       .skip((page - 1) * limit)
       .limit(limit),
