@@ -8,6 +8,7 @@ import {
   PRICING_UNITS,
   REQUIREMENT_STATUS,
   REQUIREMENT_STATUSES,
+  WORK_TYPES,
 } from './requirement.constants.js';
 
 const workLocationSchema = new mongoose.Schema(
@@ -118,6 +119,11 @@ const requirementSchema = new mongoose.Schema(
     requiredSkills: {
       type: [{ type: String, trim: true, maxlength: LIMITS.SKILL_MAX }],
       default: [],
+    },
+    workType: {
+      type: String,
+      enum: WORK_TYPES,
+      required: true,
     },
     workLocation: { type: workLocationSchema, required: true },
     schedule: { type: scheduleSchema, required: true },
