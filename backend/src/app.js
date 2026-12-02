@@ -11,6 +11,8 @@ import requirementRoutes from './modules/requirements/requirement.routes.js';
 import workerRoutes from './modules/workers/worker.routes.js';
 import invitationRoutes from './modules/invitations/invitation.routes.js';
 import hiringRoutes from './modules/hirings/hiring.routes.js';
+import negotiationRoutes from './modules/negotiations/negotiation.routes.js';
+import conversationRoutes from './modules/conversations/conversation.routes.js';
 
 
 import discoveryRoutes from './modules/discovery/discovery.routes.js';
@@ -32,6 +34,8 @@ app.use('/api/requirements', requirementRoutes);
 app.use('/api/applications', applicationRoutes);
 app.use('/api/invitations', invitationRoutes);
 app.use('/api/hirings', hiringRoutes);
+app.use('/api/negotiations', negotiationRoutes);
+app.use('/api/conversations', conversationRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

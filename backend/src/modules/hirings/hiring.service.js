@@ -14,6 +14,14 @@ import '../users/user.model.js';
 import WorkerProfile from '../workers/worker.model.js';
 import Hiring from './hiring.model.js';
 import { VALID_STATUS_TRANSITIONS } from './hiring.validation.js';
+import {
+  initializeNegotiationOffer,
+  respondToOffer,
+} from '../negotiations/negotiation.service.js';
+import {
+  associateApplicationConversationWithHiring,
+  ensureConversationForAcceptedHiring,
+} from '../conversations/conversation.service.js';
 
 const NEWEST_FIRST = { createdAt: -1, _id: -1 };
 const DUPLICATE_HIRING_STATUSES = ['Pending', 'Accepted', 'Active'];
@@ -195,6 +203,8 @@ export async function createHiring(employerUserId, payload) {
         status: 'Pending',
       }),
     );
+    await associateApplicationConversationWithHiring(hiring);
+    await initializeNegotiationOffer(hiring);
     return populateHiring(hiring);
   } catch (error) {
     if (error.code === 11000) {
@@ -255,6 +265,10 @@ export async function respondToHiring(hiringId, workerUserId, decision) {
   if (!isSameId(hiring.workerId, workerProfile._id)) {
     throw forbiddenError('Only the target worker can respond to this hiring');
   }
+  if (hiring.currentOfferId) {
+    await respondToOffer(hiring.currentOfferId, workerUserId, normalizedDecision);
+    return populateHiring(await Hiring.findById(hiring._id));
+  }
   if (hiring.status !== 'Pending') {
     throw conflictError(`A hiring can only be answered while Pending; it is ${hiring.status}`);
   }
@@ -265,6 +279,9 @@ export async function respondToHiring(hiringId, workerUserId, decision) {
     { new: true, runValidators: true },
   );
   if (!updated) throw conflictError('Hiring is no longer pending');
+  if (normalizedDecision === 'Accepted') {
+    await ensureConversationForAcceptedHiring(updated);
+  }
   return populateHiring(updated);
 }
 

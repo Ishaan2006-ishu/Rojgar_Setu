@@ -10,6 +10,7 @@ import { assertEmployer } from '../requirements/requirement.service.js';
 import WorkerProfile from '../workers/worker.model.js';
 import { APPLICATION_STATUS, canTransition } from './application.constants.js';
 import Application from './application.model.js';
+import { ensureConversationForAcceptedApplication } from '../conversations/conversation.service.js';
 
 // Business rules for applications. Inputs are already shape-validated by
 // application.validator.js. This layer never touches req/res.
@@ -215,6 +216,7 @@ async function acceptApplication(application, review) {
     throw conflictError('Could not claim a vacancy for this requirement; try again');
   }
 
+  await ensureConversationForAcceptedApplication(accepted);
   return accepted;
 }
 
