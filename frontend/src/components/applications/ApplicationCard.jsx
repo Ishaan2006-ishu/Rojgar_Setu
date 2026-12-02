@@ -30,21 +30,27 @@ function statusClass(status) {
 
 export function ApplicationCard({
   application,
+  role = 'employer',
   onStatusChange,
+  onWithdraw,
   onInitiateHiring,
   hasHiring = false,
   isActionLoading = false,
 }) {
   const status = normalizeStatus(application?.status);
   const worker = application?.worker ?? {};
+  const requirement = application?.requirement ?? {};
   const applicationId = application?._id ?? application?.id;
+  const workerView = role === 'worker';
 
   return (
     <article className="job-card employer-job-card">
       <div className="job-card-heading">
         <div>
-          <p className="form-eyebrow">{worker.occupation || 'Applicant'}</p>
-          <h2>{workerName(worker)}</h2>
+          <p className="form-eyebrow">
+            {workerView ? requirement.occupation || 'Submitted application' : worker.occupation || 'Applicant'}
+          </p>
+          <h2>{workerView ? requirement.title || 'Submitted application' : workerName(worker)}</h2>
         </div>
         <span className={`rounded-full border px-3 py-1 text-xs font-semibold capitalize ${statusClass(status)}`}>
           {status || 'unknown'}
@@ -52,26 +58,42 @@ export function ApplicationCard({
       </div>
 
       <p className="job-card-description">
-        {application?.requirement?.title || 'Job application'}
-        {worker.experienceYears !== undefined && ` · ${worker.experienceYears} years experience`}
+        {workerView
+          ? application?.message || 'Your application has been submitted for this job.'
+          : requirement.title || 'Job application'}
+        {!workerView && worker.experienceYears !== undefined && ` · ${worker.experienceYears} years experience`}
       </p>
 
-      {application?.message && (
+      {!workerView && application?.message && (
         <p className="m-0 mt-3 whitespace-pre-wrap text-sm leading-6 text-[#53675d]">
           {application.message}
         </p>
       )}
 
       <div className="job-card-meta">
-        <span><UserRound size={15} aria-hidden="true" /> {worker.occupation || 'Occupation not specified'}</span>
-        {worker.experienceYears !== undefined && (
+        {workerView ? (
+          <span><UserRound size={15} aria-hidden="true" /> {requirement.occupation || 'Occupation not specified'}</span>
+        ) : (
+          <span><UserRound size={15} aria-hidden="true" /> {worker.occupation || 'Occupation not specified'}</span>
+        )}
+        {!workerView && worker.experienceYears !== undefined && (
           <span><Clock3 size={15} aria-hidden="true" /> {worker.experienceYears} years experience</span>
         )}
         <span><CalendarDays size={15} aria-hidden="true" /> Applied {formatDate(application?.createdAt)}</span>
       </div>
 
       <div className="employer-job-actions">
-        {status === 'pending' && (
+        {workerView && status === 'pending' && (
+          <button
+            className="job-close-button"
+            type="button"
+            disabled={isActionLoading || !onWithdraw}
+            onClick={() => onWithdraw(applicationId)}
+          >
+            Withdraw application
+          </button>
+        )}
+        {!workerView && status === 'pending' && (
           <>
             <button
               className="submit-button min-w-[130px] px-4"
@@ -91,7 +113,7 @@ export function ApplicationCard({
             </button>
           </>
         )}
-        {status === 'accepted' && !hasHiring && (
+        {!workerView && status === 'accepted' && !hasHiring && (
           <button
             className="submit-button min-w-[170px] px-4"
             type="button"
@@ -101,7 +123,7 @@ export function ApplicationCard({
             Initiate hiring
           </button>
         )}
-        {status === 'accepted' && hasHiring && (
+        {!workerView && status === 'accepted' && hasHiring && (
           <p className="m-0 text-sm font-semibold text-[#176345]" role="status">
             Hiring offer already created
           </p>

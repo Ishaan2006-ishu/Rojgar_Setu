@@ -24,6 +24,16 @@ export function ProtectedRoute() {
   return <Outlet />;
 }
 
+export function CapabilityRoute({ capability }) {
+  const { user } = useAuth();
+
+  if (!user?.capabilities?.includes(capability)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <Outlet />;
+}
+
 export function PublicRoute() {
   const { status } = useAuth();
 

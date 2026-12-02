@@ -1,4 +1,4 @@
-import { CalendarDays, BriefcaseBusiness, UserRound } from 'lucide-react';
+import { CalendarDays, BriefcaseBusiness, Check, UserRound, X } from 'lucide-react';
 
 function normalizeStatus(status) {
   return typeof status === 'string' ? status.trim().toLowerCase() : '';
@@ -32,19 +32,24 @@ export function InvitationCard({
   invitation,
   role = 'employer',
   onInitiateHiring,
+  onRespond,
+  isActionLoading = false,
   hasHiring = false,
 }) {
   const status = normalizeStatus(invitation?.status);
   const worker = invitation?.workerProfile ?? {};
   const requirement = invitation?.requirement ?? {};
   const invitationId = invitation?._id ?? invitation?.id;
+  const workerView = role === 'worker';
 
   return (
     <article className="job-card employer-job-card">
       <div className="job-card-heading">
         <div>
-          <p className="form-eyebrow">{worker.occupation || 'Worker invitation'}</p>
-          <h2>{workerName(worker)}</h2>
+          <p className="form-eyebrow">
+            {workerView ? requirement.occupation || 'Invitation received' : worker.occupation || 'Worker invitation'}
+          </p>
+          <h2>{workerView ? requirement.title || 'Work invitation' : workerName(worker)}</h2>
         </div>
         <span className={`rounded-full border px-3 py-1 text-xs font-semibold capitalize ${statusClass(status)}`}>
           {status || 'unknown'}
@@ -52,21 +57,44 @@ export function InvitationCard({
       </div>
 
       <p className="job-card-description">
-        {requirement.title || 'Job requirement'}
-        {requirement.occupation ? ` · ${requirement.occupation}` : ''}
+        {workerView
+          ? invitation?.message || 'An employer invited you to work on this job.'
+          : requirement.title || 'Job requirement'}
+        {!workerView && requirement.occupation ? ` · ${requirement.occupation}` : ''}
       </p>
 
-      {invitation?.message && (
+      {!workerView && invitation?.message && (
         <p className="m-0 mt-3 whitespace-pre-wrap text-sm leading-6 text-[#53675d]">
           {invitation.message}
         </p>
       )}
 
       <div className="job-card-meta">
-        <span><UserRound size={15} aria-hidden="true" /> {worker.occupation || 'Occupation not specified'}</span>
+        <span><UserRound size={15} aria-hidden="true" /> {workerView ? requirement.occupation || 'Work invitation' : worker.occupation || 'Occupation not specified'}</span>
         <span><BriefcaseBusiness size={15} aria-hidden="true" /> {requirement.workType?.replaceAll('_', ' ') || 'Service'}</span>
         <span><CalendarDays size={15} aria-hidden="true" /> Sent {formatDate(invitation?.createdAt)}</span>
       </div>
+
+      {workerView && status === 'pending' && (
+        <div className="employer-job-actions">
+          <button
+            className="submit-button min-w-[130px] px-4"
+            type="button"
+            disabled={isActionLoading || !onRespond}
+            onClick={() => onRespond(invitationId, 'accepted')}
+          >
+            <Check size={16} aria-hidden="true" /> Accept
+          </button>
+          <button
+            className="job-close-button"
+            type="button"
+            disabled={isActionLoading || !onRespond}
+            onClick={() => onRespond(invitationId, 'rejected')}
+          >
+            <X size={16} aria-hidden="true" /> Reject
+          </button>
+        </div>
+      )}
 
       {role === 'employer' && status === 'accepted' && (
         <div className="employer-job-actions">
