@@ -51,6 +51,7 @@ describe('job applications API', () => {
       title: 'Fix a kitchen sink',
       description: 'Leaking pipe.',
       occupation: 'Plumber',
+      workType: 'on_demand',
       workLocation: { area: 'Sector 21', city: 'Noida', address: 'House 12' },
       schedule: { startAt: new Date(Date.now() + 86_400_000) },
       vacanciesTotal: 2,
