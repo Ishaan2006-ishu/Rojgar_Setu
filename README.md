@@ -101,6 +101,23 @@ Socket.IO authenticates with the same JWT through `auth: { token }`. Emit
 `message:new`. The client reconnects automatically and reloads message history
 after joining again.
 
+### Payments
+
+Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and
+`PAYMENT_ADVANCE_PERCENTAGE` in `backend/.env` before enabling payments. The
+advance percentage is required at runtime and must be greater than 0 and no
+greater than 100; it is never supplied by the frontend. Keep all Razorpay
+secrets on the backend, and configure the webhook URL as
+`/api/payments/webhook` in the Razorpay dashboard.
+
+An employer can create an advance order only for an accepted, finalized hiring
+with `POST /api/payments/create-order` and `{ "hiringId": "..." }`. The amount
+is derived from `finalAgreedAmount`; order amounts use paise. Verify Checkout
+responses with `POST /api/payments/verify`. Participants can view a hiring's
+payment history at `GET /api/payments/hiring/:hiringId`, or their recent payment
+history at `GET /api/payments/my-payments`. The backend verifies Razorpay
+webhook signatures and reconciles captured, failed, and refunded payments.
+
 ## Frontend
 
 Start the backend, then run `npm install` and `npm run dev` from `frontend/`.
