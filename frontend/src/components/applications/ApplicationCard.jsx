@@ -1,7 +1,28 @@
-import { CalendarDays, Check, Clock3, UserRound, X } from 'lucide-react';
+import {
+  BriefcaseBusiness,
+  CalendarDays,
+  Eye,
+  UserRound,
+} from 'lucide-react';
+import { APPLICATION_STATUS } from '../../services/applications.js';
+import ApplicationStatusBadge from '../status/ApplicationStatusBadge.jsx';
 
-function normalizeStatus(status) {
-  return typeof status === 'string' ? status.trim().toLowerCase() : '';
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function nameOf(profile) {
+  if (typeof profile === 'string') {
+    return /^[a-f\d]{24}$/i.test(profile) ? '' : profile;
+  }
+  return profile?.displayName
+    ?? profile?.name
+    ?? profile?.fullName
+    ?? profile?.userId?.name
+    ?? profile?.user?.displayName
+    ?? profile?.user?.name
+    ?? profile?.email
+    ?? '';
 }
 
 function formatDate(value) {
@@ -12,121 +33,148 @@ function formatDate(value) {
     : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date);
 }
 
-function workerName(worker) {
-  return worker?.userId?.name
-    ?? worker?.displayName
-    ?? worker?.name
-    ?? 'Worker';
+function locationOf(location) {
+  return [location?.area, location?.city].filter(Boolean).join(', ');
 }
 
-function statusClass(status) {
-  return {
-    pending: 'border-amber-200 bg-amber-50 text-amber-800',
-    accepted: 'border-blue-200 bg-blue-50 text-blue-800',
-    rejected: 'border-red-200 bg-red-50 text-red-800',
-    withdrawn: 'border-slate-200 bg-slate-50 text-slate-700',
-  }[status] ?? 'border-slate-200 bg-slate-50 text-slate-700';
+function ActionButton({ children, onClick, disabled, variant = 'secondary' }) {
+  const variantClass = variant === 'primary'
+    ? 'border-transparent bg-[#176345] text-white shadow-[0_7px_15px_rgba(23,99,69,0.16)] hover:bg-[#124e37]'
+    : variant === 'danger'
+      ? 'border-[#f1c8c0] bg-[#fff7f5] text-[#8d352d] hover:bg-[#fff0ed]'
+      : 'border-[#dce5df] bg-white text-[#365248] hover:bg-[#f5f8f6]';
+
+  return (
+    <button
+      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#458568] disabled:cursor-wait disabled:opacity-60 ${variantClass}`}
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+    >
+      {children}
+    </button>
+  );
 }
 
-export function ApplicationCard({
+export default function ApplicationCard({
   application,
-  role = 'employer',
-  onStatusChange,
+  role,
+  requirement: requirementProp,
+  worker: workerProp,
+  employer: employerProp,
+  isLoading = false,
+  onViewDetails,
+  onAccept,
+  onReject,
   onWithdraw,
   onInitiateHiring,
   hasHiring = false,
-  isActionLoading = false,
 }) {
-  const status = normalizeStatus(application?.status);
-  const worker = application?.worker ?? {};
-  const requirement = application?.requirement ?? {};
-  const applicationId = application?._id ?? application?.id;
-  const workerView = role === 'worker';
+  const requirement = isRecord(application?.requirement)
+    ? application.requirement
+    : requirementProp;
+  const worker = isRecord(application?.worker) ? application.worker : workerProp;
+  const employer = employerProp ?? requirement?.employer ?? application?.employer;
+  const isPending = application?.status === APPLICATION_STATUS.PENDING;
+  const title = requirement?.title ?? application?.requirementTitle ?? 'Requirement details unavailable';
+  const occupation = role === 'employer'
+    ? worker?.occupation
+    : requirement?.occupation ?? application?.occupation;
+  const personName = role === 'employer' ? nameOf(worker) || 'Applicant' : nameOf(employer);
+  const personLocation = role === 'employer' ? locationOf(worker?.location) : locationOf(employer?.location);
+  const personLabel = role === 'employer' ? 'Applicant' : 'Employer';
+  const experienceYears = worker?.experienceYears;
 
   return (
-    <article className="job-card employer-job-card">
-      <div className="job-card-heading">
-        <div>
-          <p className="form-eyebrow">
-            {workerView ? requirement.occupation || 'Submitted application' : worker.occupation || 'Applicant'}
+    <article className="w-full rounded-2xl border border-[#e3ebe5] bg-white p-5 shadow-sm transition-shadow hover:shadow-md sm:p-6">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <p className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#458568]">
+            <BriefcaseBusiness aria-hidden="true" className="h-4 w-4" />
+            {role === 'employer' ? 'Application received' : 'Application submitted'}
           </p>
-          <h2>{workerView ? requirement.title || 'Submitted application' : workerName(worker)}</h2>
+          <h2 className="m-0 text-lg font-semibold tracking-tight text-[#18372e]">{title}</h2>
+          {occupation && <p className="mb-0 mt-1 text-sm text-[#71817a]">{occupation}</p>}
         </div>
-        <span className={`rounded-full border px-3 py-1 text-xs font-semibold capitalize ${statusClass(status)}`}>
-          {status || 'unknown'}
-        </span>
-      </div>
+        <ApplicationStatusBadge status={application?.status} />
+      </header>
 
-      <p className="job-card-description">
-        {workerView
-          ? application?.message || 'Your application has been submitted for this job.'
-          : requirement.title || 'Job application'}
-        {!workerView && worker.experienceYears !== undefined && ` · ${worker.experienceYears} years experience`}
-      </p>
+      <dl className="mt-5 grid gap-3 border-t border-[#e5ece7] pt-4 text-sm sm:grid-cols-2">
+        <div className="flex min-w-0 items-start gap-2 text-[#53675d]">
+          {role === 'employer'
+            ? <UserRound aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#458568]" />
+            : <BriefcaseBusiness aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#458568]" />}
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-[#71817a]">{personLabel}</dt>
+            <dd className="m-0 truncate font-semibold text-[#365248]">
+              {personName || (role === 'worker' ? 'Employer details unavailable' : 'Applicant')}
+            </dd>
+            {role === 'employer' && Number.isFinite(experienceYears) && (
+              <dd className="m-0 mt-0.5 text-xs text-[#71817a]">
+                {experienceYears} {experienceYears === 1 ? 'year' : 'years'} experience
+              </dd>
+            )}
+            {personLocation && <dd className="m-0 mt-0.5 text-xs text-[#71817a]">{personLocation}</dd>}
+          </div>
+        </div>
+        <div className="flex items-start gap-2 text-[#53675d]">
+          <CalendarDays aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#458568]" />
+          <div>
+            <dt className="text-xs font-medium text-[#71817a]">Applied</dt>
+            <dd className="m-0 font-semibold text-[#365248]">{formatDate(application?.createdAt)}</dd>
+          </div>
+        </div>
+      </dl>
 
-      {!workerView && application?.message && (
-        <p className="m-0 mt-3 whitespace-pre-wrap text-sm leading-6 text-[#53675d]">
-          {application.message}
-        </p>
-      )}
-
-      <div className="job-card-meta">
-        {workerView ? (
-          <span><UserRound size={15} aria-hidden="true" /> {requirement.occupation || 'Occupation not specified'}</span>
-        ) : (
-          <span><UserRound size={15} aria-hidden="true" /> {worker.occupation || 'Occupation not specified'}</span>
-        )}
-        {!workerView && worker.experienceYears !== undefined && (
-          <span><Clock3 size={15} aria-hidden="true" /> {worker.experienceYears} years experience</span>
-        )}
-        <span><CalendarDays size={15} aria-hidden="true" /> Applied {formatDate(application?.createdAt)}</span>
-      </div>
-
-      <div className="employer-job-actions">
-        {workerView && status === 'pending' && (
-          <button
-            className="job-close-button"
-            type="button"
-            disabled={isActionLoading || !onWithdraw}
-            onClick={() => onWithdraw(applicationId)}
-          >
-            Withdraw application
-          </button>
-        )}
-        {!workerView && status === 'pending' && (
+      <div className="mt-5 flex flex-wrap gap-2" aria-busy={isLoading}>
+        <ActionButton
+          onClick={() => onViewDetails?.(application)}
+          disabled={isLoading || !onViewDetails}
+        >
+          <Eye aria-hidden="true" className="h-4 w-4" />
+          View Details
+        </ActionButton>
+        {role === 'employer' && isPending && (
           <>
-            <button
-              className="submit-button min-w-[130px] px-4"
-              type="button"
-              disabled={isActionLoading || !onStatusChange}
-              onClick={() => onStatusChange(applicationId, 'accepted')}
+            <ActionButton
+              variant="primary"
+              onClick={() => onAccept?.(application)}
+              disabled={isLoading || !onAccept}
             >
-              <Check size={16} aria-hidden="true" /> Accept
-            </button>
-            <button
-              className="job-close-button"
-              type="button"
-              disabled={isActionLoading || !onStatusChange}
-              onClick={() => onStatusChange(applicationId, 'rejected')}
+              Accept
+            </ActionButton>
+            <ActionButton
+              variant="danger"
+              onClick={() => onReject?.(application)}
+              disabled={isLoading || !onReject}
             >
-              <X size={16} aria-hidden="true" /> Reject
-            </button>
+              Reject
+            </ActionButton>
           </>
         )}
-        {!workerView && status === 'accepted' && !hasHiring && (
-          <button
-            className="submit-button min-w-[170px] px-4"
-            type="button"
-            disabled={isActionLoading || !onInitiateHiring}
-            onClick={() => onInitiateHiring(application)}
+        {role === 'worker' && isPending && (
+          <ActionButton
+            variant="danger"
+            onClick={() => onWithdraw?.(application)}
+            disabled={isLoading || !onWithdraw}
           >
-            Initiate hiring
-          </button>
+            Withdraw
+          </ActionButton>
         )}
-        {!workerView && status === 'accepted' && hasHiring && (
-          <p className="m-0 text-sm font-semibold text-[#176345]" role="status">
-            Hiring offer already created
-          </p>
+        {role === 'employer' && application?.status === APPLICATION_STATUS.ACCEPTED && (
+          hasHiring ? (
+            <p className="m-0 self-center text-sm font-semibold text-[#176345]" role="status">
+              Hiring offer already created
+            </p>
+          ) : (
+            <ActionButton
+              variant="primary"
+              onClick={() => onInitiateHiring?.(application)}
+              disabled={isLoading || !onInitiateHiring}
+            >
+              Initiate hiring
+            </ActionButton>
+          )
         )}
       </div>
     </article>

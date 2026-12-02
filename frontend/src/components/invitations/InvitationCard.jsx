@@ -1,7 +1,30 @@
-import { CalendarDays, BriefcaseBusiness, Check, UserRound, X } from 'lucide-react';
+import { useState } from 'react';
+import {
+  BriefcaseBusiness,
+  CalendarDays,
+  MapPin,
+  MessageSquareText,
+  UserRound,
+} from 'lucide-react';
+import { INVITATION_STATUS } from '../../services/invitations.js';
+import ConfirmationDialog from '../common/ConfirmationDialog.jsx';
+import InvitationStatusBadge from '../status/InvitationStatusBadge.jsx';
 
-function normalizeStatus(status) {
-  return typeof status === 'string' ? status.trim().toLowerCase() : '';
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function nameOf(profile) {
+  if (typeof profile === 'string') {
+    return /^[a-f\d]{24}$/i.test(profile) ? '' : profile;
+  }
+  return profile?.displayName
+    ?? profile?.name
+    ?? profile?.fullName
+    ?? profile?.user?.displayName
+    ?? profile?.user?.name
+    ?? profile?.email
+    ?? '';
 }
 
 function formatDate(value) {
@@ -12,109 +35,176 @@ function formatDate(value) {
     : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date);
 }
 
-function workerName(worker) {
-  return worker?.userId?.name
-    ?? worker?.displayName
-    ?? worker?.name
-    ?? 'Worker';
+function locationOf(location) {
+  return [location?.area, location?.city].filter(Boolean).join(', ');
 }
 
-function statusClass(status) {
-  return {
-    pending: 'border-amber-200 bg-amber-50 text-amber-800',
-    accepted: 'border-blue-200 bg-blue-50 text-blue-800',
-    rejected: 'border-red-200 bg-red-50 text-red-800',
-    cancelled: 'border-slate-200 bg-slate-50 text-slate-700',
-  }[status] ?? 'border-slate-200 bg-slate-50 text-slate-700';
-}
-
-export function InvitationCard({
-  invitation,
-  role = 'employer',
-  onInitiateHiring,
-  onRespond,
-  isActionLoading = false,
-  hasHiring = false,
-}) {
-  const status = normalizeStatus(invitation?.status);
-  const worker = invitation?.workerProfile ?? {};
-  const requirement = invitation?.requirement ?? {};
-  const invitationId = invitation?._id ?? invitation?.id;
-  const workerView = role === 'worker';
+function ActionButton({ children, onClick, disabled, variant }) {
+  const variantClass = variant === 'primary'
+    ? 'border-transparent bg-[#176345] text-white shadow-[0_7px_15px_rgba(23,99,69,0.16)] hover:bg-[#124e37]'
+    : 'border-[#f1c8c0] bg-[#fff7f5] text-[#8d352d] hover:bg-[#fff0ed]';
 
   return (
-    <article className="job-card employer-job-card">
-      <div className="job-card-heading">
-        <div>
-          <p className="form-eyebrow">
-            {workerView ? requirement.occupation || 'Invitation received' : worker.occupation || 'Worker invitation'}
-          </p>
-          <h2>{workerView ? requirement.title || 'Work invitation' : workerName(worker)}</h2>
-        </div>
-        <span className={`rounded-full border px-3 py-1 text-xs font-semibold capitalize ${statusClass(status)}`}>
-          {status || 'unknown'}
-        </span>
-      </div>
+    <button
+      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#458568] disabled:cursor-wait disabled:opacity-60 ${variantClass}`}
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+    >
+      {children}
+    </button>
+  );
+}
 
-      <p className="job-card-description">
-        {workerView
-          ? invitation?.message || 'An employer invited you to work on this job.'
-          : requirement.title || 'Job requirement'}
-        {!workerView && requirement.occupation ? ` · ${requirement.occupation}` : ''}
-      </p>
+export default function InvitationCard({
+  invitation,
+  role,
+  requirement: requirementProp,
+  employer: employerProp,
+  worker: workerProp,
+  isProcessing = false,
+  onAccept,
+  onReject,
+  onInitiateHiring,
+  hasHiring = false,
+}) {
+  const [confirmationAction, setConfirmationAction] = useState(null);
+  const requirement = isRecord(invitation?.requirement)
+    ? invitation.requirement
+    : requirementProp;
+  const employer = employerProp
+    ?? (isRecord(invitation?.employer) ? invitation.employer : invitation?.employerProfile);
+  const worker = workerProp
+    ?? (isRecord(invitation?.workerProfile) ? invitation.workerProfile : invitation?.worker);
+  const isPending = invitation?.status === INVITATION_STATUS.PENDING;
+  const canRespond = role === 'worker' && isPending;
+  const title = requirement?.title ?? invitation?.requirementTitle ?? 'Requirement details unavailable';
+  const personName = role === 'worker' ? nameOf(employer) : nameOf(worker);
+  const personLabel = role === 'worker' ? 'Employer' : 'Invited worker';
+  const occupation = role === 'worker' ? requirement?.occupation : worker?.occupation;
+  const personLocation = role === 'worker'
+    ? locationOf(employer?.location)
+    : locationOf(worker?.location);
+  const dateLabel = role === 'worker' ? 'Received' : 'Sent';
 
-      {!workerView && invitation?.message && (
-        <p className="m-0 mt-3 whitespace-pre-wrap text-sm leading-6 text-[#53675d]">
-          {invitation.message}
-        </p>
-      )}
+  function requestDecision(action) {
+    if (!canRespond || isProcessing || !(action === 'accept' ? onAccept : onReject)) return;
+    setConfirmationAction(action);
+  }
 
-      <div className="job-card-meta">
-        <span><UserRound size={15} aria-hidden="true" /> {workerView ? requirement.occupation || 'Work invitation' : worker.occupation || 'Occupation not specified'}</span>
-        <span><BriefcaseBusiness size={15} aria-hidden="true" /> {requirement.workType?.replaceAll('_', ' ') || 'Service'}</span>
-        <span><CalendarDays size={15} aria-hidden="true" /> Sent {formatDate(invitation?.createdAt)}</span>
-      </div>
+  function confirmDecision() {
+    const callback = confirmationAction === 'accept' ? onAccept : onReject;
+    if (canRespond && !isProcessing && callback) {
+      setConfirmationAction(null);
+      callback(invitation);
+    }
+  }
 
-      {workerView && status === 'pending' && (
-        <div className="employer-job-actions">
-          <button
-            className="submit-button min-w-[130px] px-4"
-            type="button"
-            disabled={isActionLoading || !onRespond}
-            onClick={() => onRespond(invitationId, 'accepted')}
-          >
-            <Check size={16} aria-hidden="true" /> Accept
-          </button>
-          <button
-            className="job-close-button"
-            type="button"
-            disabled={isActionLoading || !onRespond}
-            onClick={() => onRespond(invitationId, 'rejected')}
-          >
-            <X size={16} aria-hidden="true" /> Reject
-          </button>
-        </div>
-      )}
-
-      {role === 'employer' && status === 'accepted' && (
-        <div className="employer-job-actions">
-          {!hasHiring ? (
-            <button
-              className="submit-button min-w-[170px] px-4"
-              type="button"
-              onClick={() => onInitiateHiring?.(invitation)}
-              disabled={!onInitiateHiring}
-            >
-              Initiate hiring
-            </button>
-          ) : (
-            <p className="m-0 text-sm font-semibold text-[#176345]" role="status">
-              Hiring offer already created
+  return (
+    <>
+      <article className="w-full rounded-2xl border border-[#e3ebe5] bg-white p-5 shadow-sm transition-shadow hover:shadow-md sm:p-6">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <p className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#458568]">
+              <BriefcaseBusiness aria-hidden="true" className="h-4 w-4" />
+              {role === 'worker' ? 'Invitation received' : 'Invitation sent'}
             </p>
-          )}
-        </div>
-      )}
-      <span className="sr-only">Invitation {invitationId}</span>
-    </article>
+            <h2 className="m-0 text-lg font-semibold tracking-tight text-[#18372e]">{title}</h2>
+            {occupation && <p className="mb-0 mt-1 text-sm text-[#71817a]">{occupation}</p>}
+          </div>
+          <InvitationStatusBadge status={invitation?.status} />
+        </header>
+
+        <dl className="mt-5 grid gap-3 border-t border-[#e5ece7] pt-4 text-sm sm:grid-cols-2">
+          <div className="flex min-w-0 items-start gap-2 text-[#53675d]">
+            <UserRound aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#458568]" />
+            <div className="min-w-0">
+              <dt className="text-xs font-medium text-[#71817a]">{personLabel}</dt>
+              <dd className="m-0 truncate font-semibold text-[#365248]">
+                {personName || (role === 'worker' ? 'Employer details unavailable' : 'Worker details unavailable')}
+              </dd>
+              {role === 'worker' && employer?.businessCategory && (
+                <dd className="m-0 mt-0.5 text-xs text-[#71817a]">{employer.businessCategory}</dd>
+              )}
+              {personLocation && <dd className="m-0 mt-0.5 text-xs text-[#71817a]">{personLocation}</dd>}
+            </div>
+          </div>
+          <div className="flex items-start gap-2 text-[#53675d]">
+            <CalendarDays aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#458568]" />
+            <div>
+              <dt className="text-xs font-medium text-[#71817a]">{dateLabel}</dt>
+              <dd className="m-0 font-semibold text-[#365248]">{formatDate(invitation?.createdAt)}</dd>
+            </div>
+          </div>
+        </dl>
+
+        {requirement?.description && (
+          <p className="mb-0 mt-4 text-sm leading-6 text-[#71817a]">{requirement.description}</p>
+        )}
+        {invitation?.message && (
+          <p className="mb-0 mt-4 flex items-start gap-2 rounded-xl border border-[#e3ebe5] bg-[#f9fbf9] p-3.5 text-sm leading-6 text-[#53675d]">
+            <MessageSquareText aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-[#458568]" />
+            <span className="whitespace-pre-wrap">{invitation.message}</span>
+          </p>
+        )}
+        {requirement?.workLocation && (
+          <p className="mb-0 mt-4 flex items-center gap-2 text-xs text-[#71817a]">
+            <MapPin aria-hidden="true" className="h-4 w-4 shrink-0 text-[#458568]" />
+            {locationOf(requirement.workLocation) || 'Location not specified'}
+          </p>
+        )}
+
+        {canRespond && (
+          <div className="mt-5 flex flex-wrap gap-2" aria-busy={isProcessing}>
+            <ActionButton
+              variant="primary"
+              onClick={() => requestDecision('accept')}
+              disabled={isProcessing || !onAccept}
+            >
+              Accept
+            </ActionButton>
+            <ActionButton
+              onClick={() => requestDecision('reject')}
+              disabled={isProcessing || !onReject}
+            >
+              Reject
+            </ActionButton>
+          </div>
+        )}
+        {role === 'employer' && invitation?.status === INVITATION_STATUS.ACCEPTED && (
+          <div className="mt-5 flex flex-wrap gap-2">
+            {hasHiring ? (
+              <p className="m-0 self-center text-sm font-semibold text-[#176345]" role="status">
+                Hiring offer already created
+              </p>
+            ) : (
+              <ActionButton
+                variant="primary"
+                onClick={() => onInitiateHiring?.(invitation)}
+                disabled={!onInitiateHiring}
+              >
+                Initiate hiring
+              </ActionButton>
+            )}
+          </div>
+        )}
+      </article>
+
+      <ConfirmationDialog
+        isOpen={Boolean(confirmationAction) && canRespond}
+        title={confirmationAction === 'accept' ? 'Accept this invitation?' : 'Reject this invitation?'}
+        message={
+          confirmationAction === 'accept'
+            ? `Accept the invitation for ${title}?`
+            : `Reject the invitation for ${title}?`
+        }
+        confirmLabel={confirmationAction === 'accept' ? 'Accept invitation' : 'Reject invitation'}
+        cancelLabel="Keep invitation"
+        variant={confirmationAction === 'accept' ? 'primary' : 'danger'}
+        isLoading={isProcessing}
+        onConfirm={confirmDecision}
+        onCancel={() => setConfirmationAction(null)}
+      />
+    </>
   );
 }

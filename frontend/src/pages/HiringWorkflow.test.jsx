@@ -36,12 +36,24 @@ vi.mock('../services/jobs.js', () => ({
   jobsApi: { listMine: mocks.listMine },
 }));
 vi.mock('../services/applications.js', () => ({
+  APPLICATION_STATUS: {
+    PENDING: 'pending',
+    ACCEPTED: 'accepted',
+    REJECTED: 'rejected',
+    WITHDRAWN: 'withdrawn',
+  },
   applicationsApi: {
     listForRequirement: mocks.listForRequirement,
     updateStatus: vi.fn(),
   },
 }));
 vi.mock('../services/invitations.js', () => ({
+  INVITATION_STATUS: {
+    PENDING: 'pending',
+    ACCEPTED: 'accepted',
+    REJECTED: 'rejected',
+    CANCELLED: 'cancelled',
+  },
   invitationsApi: {
     listSent: mocks.listSent,
     respond: vi.fn(),

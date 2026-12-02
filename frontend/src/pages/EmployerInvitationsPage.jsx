@@ -1,80 +1,82 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BriefcaseBusiness, CheckCircle2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, BriefcaseBusiness, MailOpen } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
+import EmptyState from '../components/common/EmptyState.jsx';
+import ErrorState from '../components/common/ErrorState.jsx';
+import LoadingState from '../components/common/LoadingState.jsx';
 import { HiringOfferForm } from '../components/hirings/HiringOfferForm.jsx';
-import { InvitationCard } from '../components/invitations/InvitationCard.jsx';
-import { invitationsApi } from '../services/invitations.js';
+import InvitationCard from '../components/invitations/InvitationCard.jsx';
+import { INVITATION_STATUS, invitationsApi } from '../services/invitations.js';
 import { getEmployerHirings } from '../services/hirings.js';
 
-const INVITATION_FILTERS = ['All', 'pending', 'accepted', 'rejected'];
+const PAGE_SIZE = 50;
 const ACTIVE_HIRING_STATUSES = new Set(['Pending', 'Accepted', 'Active']);
 
-function recordId(record) {
-  return record?._id ?? record?.id;
+const statusFilters = [
+  { value: 'all', label: 'All' },
+  { value: INVITATION_STATUS.PENDING, label: 'Pending' },
+  { value: INVITATION_STATUS.ACCEPTED, label: 'Accepted' },
+  { value: INVITATION_STATUS.REJECTED, label: 'Rejected' },
+];
+
+function invitationId(invitation) {
+  return invitation?._id ?? invitation?.id;
 }
 
 function referenceId(reference) {
-  return typeof reference === 'object' && reference !== null
-    ? recordId(reference)
+  return reference && typeof reference === 'object'
+    ? reference._id ?? reference.id
     : reference;
 }
 
-function normalizeStatus(status) {
-  return typeof status === 'string' ? status.trim().toLowerCase() : '';
-}
-
-async function fetchAllPages(fetchPage) {
-  const firstPage = await fetchPage(1);
-  const pageCount = Math.max(1, Number(firstPage.meta?.totalPages) || 1);
-  const remaining = await Promise.all(
-    Array.from({ length: pageCount - 1 }, (_, index) => fetchPage(index + 2)),
-  );
-  return [firstPage, ...remaining].flatMap((page) => page.data ?? []);
-}
-
-function matchesHiring(hiring, invitationId) {
+function matchesHiring(hiring, invitationIdValue) {
   return ACTIVE_HIRING_STATUSES.has(hiring.status)
-    && String(referenceId(hiring.invitationId)) === String(invitationId);
+    && String(referenceId(hiring.invitationId)) === String(invitationIdValue);
 }
 
-function LoadingState() {
-  return (
-    <div className="profile-skeleton" role="status" aria-label="Loading sent invitations">
-      <span /><span /><span />
-    </div>
-  );
+function isValidListResponse(result) {
+  return Array.isArray(result?.data)
+    && Number.isInteger(result?.meta?.totalPages)
+    && result.meta.totalPages >= 0;
 }
 
-function ErrorState({ message, onRetry }) {
-  return (
-    <div className="profile-load-error" role="alert">
-      <p>{message}</p>
-      <button className="profile-secondary-button" type="button" onClick={onRetry}>Try again</button>
-    </div>
-  );
+function getLoadErrorMessage(error) {
+  return error instanceof Error && error.message === 'The list response was incomplete. Please try again.'
+    ? error.message
+    : getApiErrorMessage(error);
 }
 
-function EmptyState({ title, description, action }) {
-  return (
-    <section className="job-state-card">
-      <h2>{title}</h2>
-      <p>{description}</p>
-      {action}
-    </section>
-  );
+async function fetchAllPages(fetchPage, token) {
+  const firstPage = await fetchPage(token, { page: 1, limit: PAGE_SIZE });
+  if (!isValidListResponse(firstPage)) {
+    throw new Error('The list response was incomplete. Please try again.');
+  }
+  const items = [...firstPage.data];
+  for (let page = 2; page <= firstPage.meta.totalPages; page += 1) {
+    const result = await fetchPage(token, { page, limit: PAGE_SIZE });
+    if (!isValidListResponse(result)) {
+      throw new Error('The list response was incomplete. Please try again.');
+    }
+    items.push(...result.data);
+  }
+  return items;
 }
 
-function PageHeader() {
+function EmployerInvitationsHeader() {
   return (
     <header className="dashboard-header">
       <Link className="brand dashboard-brand" to="/dashboard">
-        <span className="brand-mark"><BriefcaseBusiness size={20} strokeWidth={2.2} /></span>
+        <span className="brand-mark">
+          <BriefcaseBusiness size={20} strokeWidth={2.2} />
+        </span>
         <span className="brand-name">Rojgar Setu</span>
       </Link>
-      <nav className="job-nav" aria-label="Employer invitation navigation">
+      <nav className="job-nav" aria-label="Employer navigation">
         <Link to="/employer/jobs">My posted jobs</Link>
+        <Link to="/employer/applications">Applications</Link>
+        <Link aria-current="page" to="/employer/invitations">Invitations</Link>
         <Link to="/dashboard">Dashboard</Link>
       </nav>
     </header>
@@ -83,184 +85,177 @@ function PageHeader() {
 
 export function EmployerInvitationsPage() {
   const { token, user } = useAuth();
-  const hasEmployerCapability = Boolean(user?.capabilities?.includes('employer'));
+  const hasEmployerAccess = user?.capabilities?.includes('employer') ?? false;
   const [invitations, setInvitations] = useState([]);
   const [hirings, setHirings] = useState([]);
-  const [loadState, setLoadState] = useState('loading');
-  const [loadError, setLoadError] = useState('');
+  const [fetchState, setFetchState] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('all');
   const [reloadKey, setReloadKey] = useState(0);
-  const [statusFilter, setStatusFilter] = useState('All');
   const [selectedInvitation, setSelectedInvitation] = useState(null);
-  const [feedback, setFeedback] = useState(null);
+  const [successMessage, setSuccessMessage] = useState(false);
+  const requestKey = `${token ?? ''}:${reloadKey}`;
 
   useEffect(() => {
-    if (!hasEmployerCapability) return undefined;
+    if (!hasEmployerAccess) return undefined;
+
     let active = true;
-
-    async function loadPage() {
-      setLoadState('loading');
-      setLoadError('');
-      try {
-        const [sentInvitations, hiringRecords] = await Promise.all([
-          fetchAllPages((page) => invitationsApi.listSent(token, { page, limit: 50 })),
-          fetchAllPages((page) => getEmployerHirings(token, { page, limit: 50 })),
-        ]);
+    Promise.all([
+      fetchAllPages((authToken, params) => invitationsApi.listSent(authToken, params), token),
+      fetchAllPages((authToken, params) => getEmployerHirings(authToken, params), token),
+    ])
+      .then(([result, hiringRecords]) => {
+        if (!active) return;
+        setInvitations(result);
+        setHirings(hiringRecords);
+        setFetchState({ key: requestKey, status: 'ready' });
+      })
+      .catch((requestError) => {
         if (active) {
-          setInvitations(sentInvitations);
-          setHirings(hiringRecords);
-          setLoadState('ready');
+          setFetchState({
+            key: requestKey,
+            status: 'error',
+            error: getLoadErrorMessage(requestError),
+          });
         }
-      } catch (requestError) {
-        if (active) {
-          setLoadError(getApiErrorMessage(requestError));
-          setLoadState('error');
-        }
-      }
-    }
+      });
 
-    loadPage();
-    return () => { active = false; };
-  }, [hasEmployerCapability, reloadKey, token]);
+    return () => {
+      active = false;
+    };
+  }, [hasEmployerAccess, requestKey, token]);
 
-  const visibleInvitations = useMemo(
-    () => invitations.filter((invitation) =>
-      statusFilter === 'All' || normalizeStatus(invitation.status) === statusFilter),
-    [invitations, statusFilter],
+  const currentFetchState = fetchState?.key === requestKey ? fetchState : null;
+  const loadState = currentFetchState?.status ?? 'loading';
+  const visibleInvitations = invitations.filter(
+    (invitation) => statusFilter === 'all' || invitation.status === statusFilter,
   );
-
-  const invitationWorker = selectedInvitation?.workerProfile;
-  const workerForOffer = invitationWorker && {
-    ...invitationWorker,
-    id: recordId(invitationWorker),
-    displayName: invitationWorker.userId?.name
-      ?? invitationWorker.displayName
+  const selectedRequirement = selectedInvitation?.requirement;
+  const selectedWorker = selectedInvitation?.workerProfile;
+  const workerForOffer = selectedWorker && {
+    ...selectedWorker,
+    id: referenceId(selectedWorker),
+    displayName: selectedWorker.userId?.name
+      ?? selectedWorker.name
+      ?? selectedWorker.displayName
       ?? 'Worker',
   };
-  const requirement = selectedInvitation?.requirement;
 
   function onHiringCreated(hiring) {
     setHirings((current) => [hiring, ...current]);
     setSelectedInvitation(null);
-    setFeedback({
-      type: 'success',
-      message: 'Hiring offer created. ',
-      showHiringLink: true,
-    });
+    setSuccessMessage(true);
+  }
+
+  if (!hasEmployerAccess) {
+    return (
+      <main className="dashboard-page">
+        <EmployerInvitationsHeader />
+        <section className="profile-content job-content">
+          <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> Dashboard</Link>
+          <div className="job-state-card mt-6" role="alert">
+            <h1 className="m-0 text-xl font-semibold text-[#18372e]">Employer access required</h1>
+            <p>You need an employer profile to view sent invitations.</p>
+            <Link className="profile-secondary-button" to="/profiles/employer">Set up employer profile</Link>
+          </div>
+        </section>
+      </main>
+    );
   }
 
   return (
     <main className="dashboard-page">
-      <PageHeader />
+      <EmployerInvitationsHeader />
       <section className="profile-content job-content">
-        <Link className="profile-back-link" to="/dashboard">
-          <ArrowLeft size={15} aria-hidden="true" /> Dashboard
-        </Link>
+        <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> Dashboard</Link>
+        <div className="job-page-title">
+          <div>
+            <p className="form-eyebrow">Your outreach</p>
+            <h1>Sent invitations</h1>
+            <p className="dashboard-description">Track invitations sent to workers for your posted jobs.</p>
+          </div>
+          <Link className="profile-secondary-button" to="/discovery">
+            <BriefcaseBusiness size={16} /> Find workers
+          </Link>
+        </div>
 
-        {!hasEmployerCapability ? (
-          <EmptyState
-            title="Employer access required"
-            description="You need employer capability to view sent invitations."
-            action={<Link className="profile-secondary-button" to="/dashboard">Return to dashboard</Link>}
+        {successMessage && (
+          <div className="mb-5 rounded-xl border border-[#b8dfc7] bg-[#f3fbf5] px-4 py-3 text-sm font-medium text-[#246340]" role="status">
+            Hiring offer created. <Link className="font-semibold underline" to="/employer/hirings">View hiring agreements</Link>
+          </div>
+        )}
+
+        <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Filter invitations by status">
+          {statusFilters.map(({ value, label }) => (
+            <button
+              key={value}
+              aria-pressed={statusFilter === value}
+              className={`min-h-10 rounded-full border px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#458568] ${
+                statusFilter === value
+                  ? 'border-[#176345] bg-[#176345] text-white'
+                  : 'border-[#dce5df] bg-white text-[#365248] hover:bg-[#f5f8f6]'
+              }`}
+              type="button"
+              onClick={() => setStatusFilter(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {loadState === 'loading' && <LoadingState message="Loading sent invitations..." />}
+        {loadState === 'error' && (
+          <ErrorState
+            message={currentFetchState.error}
+            onRetry={() => setReloadKey((key) => key + 1)}
           />
-        ) : (
-          <>
-            <div className="job-page-title">
-              <div>
-                <p className="form-eyebrow">For employers</p>
-                <h1>Sent invitations</h1>
-                <p className="dashboard-description">Track worker responses and create offers from accepted invitations.</p>
-              </div>
-            </div>
-
-            {feedback && (
-              <div
-                className={`form-alert${feedback.type === 'success' ? ' success' : ''}`}
-                role={feedback.type === 'success' ? 'status' : 'alert'}
-              >
-                {feedback.type === 'success' && <CheckCircle2 size={17} aria-hidden="true" />}
-                <span>
-                  {feedback.message}
-                  {feedback.showHiringLink && (
-                    <Link className="ml-1 font-semibold underline" to="/employer/hirings">
-                      View hiring agreements
-                    </Link>
-                  )}
-                </span>
-              </div>
-            )}
-
-            <div className="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Filter invitations by status">
-              {INVITATION_FILTERS.map((status) => {
-                const selected = statusFilter === status;
-                return (
-                  <button
-                    key={status}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    className={`rounded-full border px-3 py-2 text-sm font-semibold capitalize transition-colors ${
-                      selected
-                        ? 'border-[#176345] bg-[#eaf6ed] text-[#176345]'
-                        : 'border-[#dce5df] bg-white text-[#53675d] hover:bg-[#f5f8f6]'
-                    }`}
-                    onClick={() => setStatusFilter(status)}
-                  >
-                    {status}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-5">
-              {loadState === 'loading' && <LoadingState />}
-              {loadState === 'error' && (
-                <ErrorState message={loadError} onRetry={() => setReloadKey((key) => key + 1)} />
-              )}
-              {loadState === 'ready' && invitations.length === 0 && (
-                <EmptyState
-                  title="No invitations sent yet"
-                  description="Invitations sent from your job listings will appear here."
-                  action={<Link className="profile-secondary-button" to="/employer/jobs">View posted jobs</Link>}
-                />
-              )}
-              {loadState === 'ready' && invitations.length > 0 && visibleInvitations.length === 0 && (
-                <EmptyState
-                  title="No matching invitations"
-                  description="Choose another status filter to see more invitations."
-                />
-              )}
-              {loadState === 'ready' && visibleInvitations.length > 0 && (
-                <div className="employer-job-list">
-                  {visibleInvitations.map((invitation) => {
-                    const id = recordId(invitation);
-                    return (
-                      <InvitationCard
-                        key={id}
-                        invitation={invitation}
-                        role="employer"
-                        onInitiateHiring={setSelectedInvitation}
-                        hasHiring={hirings.some((hiring) => matchesHiring(hiring, id))}
-                      />
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {selectedInvitation && workerForOffer && (
-              <HiringOfferForm
-                isOpen
-                onClose={() => setSelectedInvitation(null)}
-                worker={workerForOffer}
-                jobId={referenceId(requirement)}
-                invitationId={recordId(selectedInvitation)}
-                defaultTitle={requirement?.title || ''}
-                onSuccess={onHiringCreated}
+        )}
+        {loadState === 'ready' && visibleInvitations.length === 0 && (
+          <EmptyState
+            icon={MailOpen}
+            title={invitations.length === 0 ? 'No invitations sent yet' : `No ${statusFilter} invitations`}
+            description={invitations.length === 0
+              ? 'Invitations you send to workers will appear here.'
+              : 'There are no sent invitations with this status.'}
+            action={invitations.length > 0 && statusFilter !== 'all'
+              ? (
+                <button
+                  className="profile-secondary-button"
+                  type="button"
+                  onClick={() => setStatusFilter('all')}
+                >
+                  View all invitations
+                </button>
+              )
+              : null}
+          />
+        )}
+        {loadState === 'ready' && visibleInvitations.length > 0 && (
+          <div className="grid gap-4">
+            {visibleInvitations.map((invitation) => (
+              <InvitationCard
+                key={invitationId(invitation)}
+                invitation={invitation}
+                role="employer"
+                onInitiateHiring={setSelectedInvitation}
+                hasHiring={hirings.some((hiring) => matchesHiring(hiring, invitationId(invitation)))}
               />
-            )}
-          </>
+            ))}
+          </div>
         )}
       </section>
+      {selectedInvitation && workerForOffer && (
+        <HiringOfferForm
+          isOpen
+          onClose={() => setSelectedInvitation(null)}
+          worker={workerForOffer}
+          jobId={referenceId(selectedRequirement)}
+          invitationId={invitationId(selectedInvitation)}
+          defaultTitle={selectedRequirement?.title ?? ''}
+          onSuccess={onHiringCreated}
+        />
+      )}
     </main>
   );
 }
+
+export default EmployerInvitationsPage;

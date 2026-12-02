@@ -17,12 +17,22 @@ export async function listReceivedInvitations(req, res) {
   res.json({ success: true, data: items, meta });
 }
 
+function toSentInvitationResponse(invitation) {
+  const data = { ...(invitation.toObject?.() ?? invitation) };
+  delete data.__v;
+  if (data.workerProfile?.userId) {
+    const { userId, ...workerProfile } = data.workerProfile;
+    data.workerProfile = { ...workerProfile, name: userId.name };
+  }
+  return data;
+}
+
 export async function listSentInvitations(req, res) {
   const { items, meta } = await invitationService.listSentInvitations(
     req.user,
     req.validatedQuery,
   );
-  res.json({ success: true, data: items, meta });
+  res.json({ success: true, data: items.map(toSentInvitationResponse), meta });
 }
 
 export async function respondToInvitation(req, res) {

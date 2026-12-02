@@ -13,6 +13,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { RequirementForm } from '../components/RequirementForm.jsx';
 import { useAuth } from '../auth/useAuth.js';
+import { applicationsApi } from '../services/applications.js';
 import { jobsApi } from '../services/jobs.js';
 
 const pricingLabels = {
@@ -50,6 +51,9 @@ function locationText(location = {}) {
 }
 
 function JobHeader() {
+  const { user } = useAuth();
+  const hasEmployerAccess = user?.capabilities?.includes('employer') ?? false;
+
   return (
     <header className="dashboard-header">
       <Link className="brand dashboard-brand" to="/dashboard">
@@ -58,8 +62,8 @@ function JobHeader() {
       </Link>
       <nav className="job-nav" aria-label="Job navigation">
         <Link to="/jobs">Browse jobs</Link>
-        <Link to="/jobs/new">Post a job</Link>
-        <Link to="/employer/jobs">My posted jobs</Link>
+        {hasEmployerAccess && <Link to="/jobs/new">Post a job</Link>}
+        {hasEmployerAccess && <Link to="/employer/jobs">My posted jobs</Link>}
       </nav>
     </header>
   );
@@ -101,7 +105,8 @@ function JobCard({ requirement }) {
 }
 
 export function JobListingPage() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const hasEmployerAccess = user?.capabilities?.includes('employer') ?? false;
   const [requirements, setRequirements] = useState([]);
   const [occupation, setOccupation] = useState('');
   const [pricingMethod, setPricingMethod] = useState('');
@@ -142,7 +147,11 @@ export function JobListingPage() {
           <h1>Browse jobs</h1>
           <p className="dashboard-description">Find work that matches your skills and schedule.</p>
         </div>
-        <Link className="profile-secondary-button" to="/jobs/new"><Plus size={16} /> Post a job</Link>
+        {hasEmployerAccess && (
+          <Link className="profile-secondary-button" to="/jobs/new">
+            <Plus size={16} /> Post a job
+          </Link>
+        )}
       </div>
       <form className="job-filters" onSubmit={(event) => event.preventDefault()}>
         <label className="profile-field" htmlFor="filter-occupation">
@@ -183,12 +192,25 @@ export function JobListingPage() {
 }
 
 export function JobPostingPage() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const navigate = useNavigate();
+  const hasEmployerAccess = user?.capabilities?.includes('employer') ?? false;
 
   async function createRequirement(payload) {
     const requirement = await jobsApi.create(token, payload);
     navigate(`/jobs/${requirementId(requirement)}`);
+  }
+
+  if (!hasEmployerAccess) {
+    return (
+      <JobPageShell>
+        <div className="job-state-card" role="alert">
+          <h1>Employer access required</h1>
+          <p>You need an employer profile to post a job.</p>
+          <Link className="profile-secondary-button" to="/profiles/employer">Set up employer profile</Link>
+        </div>
+      </JobPageShell>
+    );
   }
 
   return (
@@ -209,14 +231,14 @@ export function JobPostingPage() {
 }
 
 export function JobDetailsPage() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const { id } = useParams();
   const [requirement, setRequirement] = useState(null);
   const [status, setStatus] = useState('loading');
   const [loadedId, setLoadedId] = useState(null);
   const [error, setError] = useState('');
-  const [hasApplied, setHasApplied] = useState(false);
-  const [applyMessage, setApplyMessage] = useState('');
+  const [applyDraft, setApplyDraft] = useState({ requirementId: null, message: '', offerAmount: '' });
+  const [applyState, setApplyState] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -250,6 +272,65 @@ export function JobDetailsPage() {
     ? employer.displayName ?? employer.name ?? employer.email
     : null;
   const closed = requirement.status !== 'open';
+  const requirementKey = requirementId(requirement);
+  const hasWorkerAccess = user?.capabilities?.includes('worker') ?? false;
+  const currentApplyDraft = applyDraft.requirementId === requirementKey
+    ? applyDraft
+    : { requirementId: requirementKey, message: '', offerAmount: '' };
+  const currentApplyState = applyState?.requirementId === requirementKey ? applyState : null;
+  const isApplying = currentApplyState?.status === 'loading';
+  const hasApplied = currentApplyState?.status === 'applied';
+
+  async function submitApplication(event) {
+    event.preventDefault();
+    if (!hasWorkerAccess || closed || hasApplied || isApplying) return;
+
+    const payload = {};
+    const message = currentApplyDraft.message.trim();
+    if (message) payload.message = message;
+    if (requirement.pricing?.method === 'open_to_offers') {
+      const amount = Number(currentApplyDraft.offerAmount);
+      if (
+        !currentApplyDraft.offerAmount
+        || !Number.isFinite(amount)
+        || amount <= 0
+        || amount > 10_000_000
+      ) {
+        setApplyState({
+          requirementId: requirementKey,
+          status: 'error',
+          error: 'Enter an offer amount greater than 0 and no more than 10000000.',
+        });
+        return;
+      }
+      payload.offer = { amount };
+    }
+
+    setApplyState({ requirementId: requirementKey, status: 'loading' });
+    try {
+      await applicationsApi.apply(token, requirementKey, payload);
+      setApplyState({
+        requirementId: requirementKey,
+        status: 'applied',
+        message: 'Your application has been submitted.',
+      });
+    } catch (requestError) {
+      const messageFromApi = getApiErrorMessage(requestError);
+      if (messageFromApi === 'You have already applied to this requirement') {
+        setApplyState({
+          requirementId: requirementKey,
+          status: 'applied',
+          message: messageFromApi,
+        });
+      } else {
+        setApplyState({
+          requirementId: requirementKey,
+          status: 'error',
+          error: messageFromApi,
+        });
+      }
+    }
+  }
 
   return (
     <JobPageShell>
@@ -292,18 +373,62 @@ export function JobDetailsPage() {
           <PricingBadge method={requirement.pricing?.method} />
         </section>
         <div className="job-apply-area">
-          <button
-            className="submit-button"
-            type="button"
-            disabled={closed || hasApplied}
-            onClick={() => {
-              setHasApplied(true);
-              setApplyMessage('Applications are not available yet. Check back when worker applications launch.');
-            }}
-          >
-            {closed ? 'This job is closed' : hasApplied ? 'Application interest noted' : 'Apply'}
-          </button>
-          {applyMessage && <p className="job-apply-message" role="status">{applyMessage}</p>}
+          {closed && <p className="job-apply-message" role="status">This job is closed and is no longer accepting applications.</p>}
+          {!closed && !hasWorkerAccess && (
+            <div className="job-apply-message" role="status">
+              <p>Worker access is required to apply for this job.</p>
+              <Link to="/profiles/worker">Set up worker profile</Link>
+            </div>
+          )}
+          {!closed && hasWorkerAccess && hasApplied && (
+            <div className="job-apply-message" role="status">
+              <p>{currentApplyState.message}</p>
+              <Link to="/applications">View my applications</Link>
+            </div>
+          )}
+          {!closed && hasWorkerAccess && !hasApplied && (
+            <form className="job-application-form" onSubmit={submitApplication} aria-busy={isApplying}>
+              {requirement.pricing?.method === 'open_to_offers' && (
+                <label className="profile-field" htmlFor="application-offer">
+                  <span>Your offer amount</span>
+                  <input
+                    id="application-offer"
+                    type="number"
+                    min="0.01"
+                    max="10000000"
+                    step="0.01"
+                    required
+                    value={currentApplyDraft.offerAmount}
+                    disabled={isApplying}
+                    onChange={(event) => setApplyDraft({
+                      ...currentApplyDraft,
+                      offerAmount: event.target.value,
+                    })}
+                  />
+                </label>
+              )}
+              <label className="profile-field" htmlFor="application-message">
+                <span>Cover note (optional)</span>
+                <textarea
+                  id="application-message"
+                  maxLength={1000}
+                  rows={4}
+                  value={currentApplyDraft.message}
+                  disabled={isApplying}
+                  onChange={(event) => setApplyDraft({
+                    ...currentApplyDraft,
+                    message: event.target.value,
+                  })}
+                />
+              </label>
+              {currentApplyState?.status === 'error' && (
+                <p className="form-alert" role="alert">{currentApplyState.error}</p>
+              )}
+              <button className="submit-button" type="submit" disabled={isApplying}>
+                {isApplying ? 'Submitting application…' : 'Apply'}
+              </button>
+            </form>
+          )}
         </div>
       </article>
     </JobPageShell>
@@ -311,7 +436,8 @@ export function JobDetailsPage() {
 }
 
 export function EmployerJobsPage() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const hasEmployerAccess = user?.capabilities?.includes('employer') ?? false;
   const [requirements, setRequirements] = useState([]);
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
@@ -331,6 +457,8 @@ export function EmployerJobsPage() {
   }, [token]);
 
   useEffect(() => {
+    if (!hasEmployerAccess) return undefined;
+
     let active = true;
     jobsApi.listMine(token, { page: 1, limit: 50 })
       .then((result) => {
@@ -347,7 +475,7 @@ export function EmployerJobsPage() {
         }
       });
     return () => { active = false; };
-  }, [token]);
+  }, [hasEmployerAccess, token]);
 
   async function saveUpdate(id, payload) {
     const updated = await jobsApi.update(token, id, payload);
@@ -364,6 +492,18 @@ export function EmployerJobsPage() {
     } catch (requestError) {
       setActionError(getApiErrorMessage(requestError));
     }
+  }
+
+  if (!hasEmployerAccess) {
+    return (
+      <JobPageShell>
+        <div className="job-state-card" role="alert">
+          <h1>Employer access required</h1>
+          <p>You need an employer profile to manage posted jobs.</p>
+          <Link className="profile-secondary-button" to="/profiles/employer">Set up employer profile</Link>
+        </div>
+      </JobPageShell>
+    );
   }
 
   return (

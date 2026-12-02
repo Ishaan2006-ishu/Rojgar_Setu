@@ -1,239 +1,280 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BriefcaseBusiness, CheckCircle2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, BriefcaseBusiness, MailOpen } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
-import { InvitationCard } from '../components/invitations/InvitationCard.jsx';
-import { invitationsApi } from '../services/invitations.js';
+import EmptyState from '../components/common/EmptyState.jsx';
+import ErrorState from '../components/common/ErrorState.jsx';
+import LoadingState from '../components/common/LoadingState.jsx';
+import InvitationCard from '../components/invitations/InvitationCard.jsx';
+import { INVITATION_STATUS, invitationsApi } from '../services/invitations.js';
 
-const INVITATION_FILTERS = ['All', 'pending', 'accepted', 'rejected', 'cancelled'];
+const PAGE_SIZE = 50;
 
-function recordId(record) {
-  return record?._id ?? record?.id;
+const statusFilters = [
+  { value: 'all', label: 'All' },
+  { value: INVITATION_STATUS.PENDING, label: 'Pending' },
+  { value: INVITATION_STATUS.ACCEPTED, label: 'Accepted' },
+  { value: INVITATION_STATUS.REJECTED, label: 'Rejected' },
+];
+
+function invitationId(invitation) {
+  return invitation?._id ?? invitation?.id;
 }
 
-function normalizeStatus(status) {
-  return typeof status === 'string' ? status.trim().toLowerCase() : '';
+function invitationTitle(invitation) {
+  return invitation?.requirement?.title ?? 'invitation';
 }
 
-async function fetchAllPages(fetchPage) {
-  const firstPage = await fetchPage(1);
-  const pageCount = Math.max(1, Number(firstPage.meta?.totalPages) || 1);
-  const remaining = await Promise.all(
-    Array.from({ length: pageCount - 1 }, (_, index) => fetchPage(index + 2)),
-  );
-  return [firstPage, ...remaining].flatMap((page) => page.data ?? []);
+function isValidListResponse(result) {
+  return Array.isArray(result?.data)
+    && Number.isInteger(result?.meta?.totalPages)
+    && result.meta.totalPages >= 0;
 }
 
-function LoadingState() {
-  return (
-    <div className="profile-skeleton" role="status" aria-label="Loading invitations">
-      <span /><span /><span />
-    </div>
-  );
-}
-
-function EmptyState({ title, description, action }) {
-  return (
-    <section className="job-state-card">
-      <h2>{title}</h2>
-      <p>{description}</p>
-      {action}
-    </section>
-  );
-}
-
-function PageHeader() {
+function WorkerInvitationsHeader() {
   return (
     <header className="dashboard-header">
       <Link className="brand dashboard-brand" to="/dashboard">
-        <span className="brand-mark"><BriefcaseBusiness size={20} strokeWidth={2.2} /></span>
+        <span className="brand-mark">
+          <BriefcaseBusiness size={20} strokeWidth={2.2} />
+        </span>
         <span className="brand-name">Rojgar Setu</span>
       </Link>
-      <nav className="job-nav" aria-label="Worker invitation navigation">
+      <nav className="job-nav" aria-label="Job navigation">
         <Link to="/jobs">Browse jobs</Link>
-        <Link to="/applications">Applications</Link>
+        <Link to="/applications">My applications</Link>
+        <Link aria-current="page" to="/invitations">My invitations</Link>
         <Link to="/dashboard">Dashboard</Link>
       </nav>
     </header>
   );
 }
 
-export function WorkerInvitationsPage() {
+export default function WorkerInvitationsPage() {
   const { token, user } = useAuth();
-  const hasWorkerCapability = Boolean(user?.capabilities?.includes('worker'));
+  const hasWorkerAccess = user?.capabilities?.includes('worker') ?? false;
   const [invitations, setInvitations] = useState([]);
-  const [loadState, setLoadState] = useState('loading');
-  const [loadError, setLoadError] = useState('');
+  const [fetchState, setFetchState] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('all');
   const [reloadKey, setReloadKey] = useState(0);
-  const [statusFilter, setStatusFilter] = useState('All');
-  const [actionLoadingId, setActionLoadingId] = useState(null);
-  const [feedback, setFeedback] = useState(null);
+  const [processingId, setProcessingId] = useState(null);
+  const processingRef = useRef(false);
+  const [successMessage, setSuccessMessage] = useState('');
+  const [actionError, setActionError] = useState('');
+  const requestKey = `${token ?? ''}:${reloadKey}`;
 
   useEffect(() => {
-    if (!hasWorkerCapability) return undefined;
+    if (!hasWorkerAccess) return undefined;
+
     let active = true;
 
     async function loadInvitations() {
-      setLoadState('loading');
-      setLoadError('');
       try {
-        const records = await fetchAllPages((page) =>
-          invitationsApi.listReceived(token, { page, limit: 50 }),
-        );
+        const firstPage = await invitationsApi.listReceived(token, { page: 1, limit: PAGE_SIZE });
+        if (!isValidListResponse(firstPage)) {
+          if (active) {
+            setFetchState({
+              key: requestKey,
+              status: 'error',
+              error: 'The invitations response was incomplete. Please try again.',
+            });
+          }
+          return;
+        }
+
+        const allInvitations = [...firstPage.data];
+        for (let page = 2; page <= firstPage.meta.totalPages; page += 1) {
+          const result = await invitationsApi.listReceived(token, { page, limit: PAGE_SIZE });
+          if (!isValidListResponse(result)) {
+            if (active) {
+              setFetchState({
+                key: requestKey,
+                status: 'error',
+                error: 'The invitations response was incomplete. Please try again.',
+              });
+            }
+            return;
+          }
+          allInvitations.push(...result.data);
+        }
+
         if (active) {
-          setInvitations(records);
-          setLoadState('ready');
+          setInvitations(allInvitations);
+          setFetchState({ key: requestKey, status: 'ready' });
         }
       } catch (requestError) {
         if (active) {
-          setLoadError(getApiErrorMessage(requestError));
-          setLoadState('error');
+          setFetchState({
+            key: requestKey,
+            status: 'error',
+            error: getApiErrorMessage(requestError),
+          });
         }
       }
     }
 
     loadInvitations();
-    return () => { active = false; };
-  }, [hasWorkerCapability, reloadKey, token]);
+    return () => {
+      active = false;
+    };
+  }, [hasWorkerAccess, requestKey, token]);
 
-  async function respondToInvitation(id, decision) {
-    const label = decision === 'accepted' ? 'accept' : 'reject';
-    if (!window.confirm(`Are you sure you want to ${label} this invitation?`)) return;
-    if (actionLoadingId) return;
-    const original = invitations.find((item) => String(recordId(item)) === String(id));
-    if (!original) return;
+  const currentFetchState = fetchState?.key === requestKey ? fetchState : null;
+  const loadState = currentFetchState?.status ?? 'loading';
+  const loadError = currentFetchState?.error ?? '';
+  const visibleInvitations = invitations.filter(
+    (invitation) => statusFilter === 'all' || invitation.status === statusFilter,
+  );
 
-    setFeedback(null);
-    setActionLoadingId(id);
+  function retryInvitations() {
+    processingRef.current = false;
+    setProcessingId(null);
+    setSuccessMessage('');
+    setActionError('');
+    setReloadKey((key) => key + 1);
+  }
+
+  async function respondToInvitation(invitation, decision) {
+    const id = invitationId(invitation);
+    if (
+      processingRef.current ||
+      invitation.status !== INVITATION_STATUS.PENDING ||
+      !id
+    ) {
+      return;
+    }
+
+    processingRef.current = true;
+    setProcessingId(id);
+    setSuccessMessage('');
+    setActionError('');
     try {
-      const updated = await invitationsApi.respond(token, id, decision);
-      setInvitations((current) =>
-        current.map((item) => String(recordId(item)) === String(id)
-          ? { ...item, ...updated, requirement: item.requirement }
-          : item),
+      const updatedInvitation = decision === INVITATION_STATUS.ACCEPTED
+        ? await invitationsApi.accept(token, id)
+        : await invitationsApi.reject(token, id);
+
+      setInvitations((current) => current.map((item) => (
+        String(invitationId(item)) === String(id)
+          ? { ...item, ...updatedInvitation, requirement: item.requirement }
+          : item
+      )));
+      setSuccessMessage(
+        decision === INVITATION_STATUS.ACCEPTED
+          ? `Invitation for ${invitationTitle(invitation)} accepted.`
+          : `Invitation for ${invitationTitle(invitation)} rejected.`,
       );
-      setFeedback({
-        type: 'success',
-        message: `Invitation ${decision}.`,
-      });
     } catch (requestError) {
-      setInvitations((current) =>
-        current.map((item) => String(recordId(item)) === String(id) ? original : item),
-      );
-      setFeedback({ type: 'error', message: getApiErrorMessage(requestError) });
+      setActionError(getApiErrorMessage(requestError));
     } finally {
-      setActionLoadingId(null);
+      processingRef.current = false;
+      setProcessingId(null);
     }
   }
 
-  const visibleInvitations = useMemo(
-    () => invitations.filter((invitation) =>
-      statusFilter === 'All' || normalizeStatus(invitation.status) === statusFilter),
-    [invitations, statusFilter],
-  );
+  if (!hasWorkerAccess) {
+    return (
+      <main className="dashboard-page">
+        <WorkerInvitationsHeader />
+        <section className="profile-content job-content">
+          <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> Dashboard</Link>
+          <div className="job-state-card mt-6" role="alert">
+            <h1 className="m-0 text-xl font-semibold text-[#18372e]">Worker access required</h1>
+            <p>You need a worker profile to view received invitations.</p>
+            <Link className="profile-secondary-button" to="/profiles/worker">Set up worker profile</Link>
+          </div>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className="dashboard-page">
-      <PageHeader />
+      <WorkerInvitationsHeader />
       <section className="profile-content job-content">
-        <Link className="profile-back-link" to="/dashboard">
-          <ArrowLeft size={15} aria-hidden="true" /> Dashboard
-        </Link>
+        <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> Dashboard</Link>
+        <div className="job-page-title">
+          <div>
+            <p className="form-eyebrow">Opportunities for you</p>
+            <h1>My invitations</h1>
+            <p className="dashboard-description">Review invitations from employers and respond to pending offers.</p>
+          </div>
+          <Link className="profile-secondary-button" to="/jobs">
+            <BriefcaseBusiness size={16} /> Browse jobs
+          </Link>
+        </div>
 
-        {!hasWorkerCapability ? (
+        <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Filter invitations by status">
+          {statusFilters.map(({ value, label }) => (
+            <button
+              key={value}
+              aria-pressed={statusFilter === value}
+              className={`min-h-10 rounded-full border px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#458568] ${
+                statusFilter === value
+                  ? 'border-[#176345] bg-[#176345] text-white'
+                  : 'border-[#dce5df] bg-white text-[#365248] hover:bg-[#f5f8f6]'
+              }`}
+              type="button"
+              onClick={() => setStatusFilter(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {loadState === 'loading' && <LoadingState message="Loading your invitations..." />}
+        {loadState === 'error' && <ErrorState message={loadError} onRetry={retryInvitations} />}
+        {loadState === 'ready' && successMessage && (
+          <div className="mb-5 flex items-center gap-3 rounded-xl border border-[#b8dfc7] bg-[#f3fbf5] px-4 py-3 text-sm font-medium text-[#246340]" role="status">
+            <span>{successMessage}</span>
+            <button
+              aria-label="Dismiss success message"
+              className="ml-auto rounded px-2 py-1 font-semibold text-[#246340] hover:bg-[#e7f5eb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#458568]"
+              type="button"
+              onClick={() => setSuccessMessage('')}
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+        {loadState === 'ready' && actionError && (
+          <div className="mb-5">
+            <ErrorState message={actionError} onRetry={retryInvitations} />
+          </div>
+        )}
+        {loadState === 'ready' && visibleInvitations.length === 0 && (
           <EmptyState
-            title="Worker access required"
-            description="You need worker capability to view your invitations."
-            action={<Link className="profile-secondary-button" to="/dashboard">Return to dashboard</Link>}
+            icon={MailOpen}
+            title={invitations.length === 0 ? 'No invitations yet' : `No ${statusFilter} invitations`}
+            description={invitations.length === 0
+              ? 'Invitations from employers will appear here.'
+              : 'There are no invitations with this status.'}
+            action={invitations.length > 0 && statusFilter !== 'all'
+              ? (
+                <button
+                  className="profile-secondary-button"
+                  type="button"
+                  onClick={() => setStatusFilter('all')}
+                >
+                  View all invitations
+                </button>
+              )
+              : null}
           />
-        ) : (
-          <>
-            <div className="job-page-title">
-              <div>
-                <p className="form-eyebrow">For workers</p>
-                <h1>My invitations</h1>
-                <p className="dashboard-description">Review and respond to invitations from employers.</p>
-              </div>
-            </div>
-
-            {feedback && (
-              <div
-                className={`form-alert${feedback.type === 'success' ? ' success' : ''}`}
-                role={feedback.type === 'success' ? 'status' : 'alert'}
-              >
-                {feedback.type === 'success' && <CheckCircle2 size={17} aria-hidden="true" />}
-                <span>{feedback.message}</span>
-              </div>
-            )}
-
-            <div className="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Filter invitations by status">
-              {INVITATION_FILTERS.map((status) => {
-                const selected = statusFilter === status;
-                return (
-                  <button
-                    key={status}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    className={`rounded-full border px-3 py-2 text-sm font-semibold capitalize transition-colors ${
-                      selected
-                        ? 'border-[#176345] bg-[#eaf6ed] text-[#176345]'
-                        : 'border-[#dce5df] bg-white text-[#53675d] hover:bg-[#f5f8f6]'
-                    }`}
-                    onClick={() => setStatusFilter(status)}
-                  >
-                    {status}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-5">
-              {loadState === 'loading' && <LoadingState />}
-              {loadState === 'error' && (
-                <div className="profile-load-error" role="alert">
-                  <p>{loadError}</p>
-                  <button
-                    className="profile-secondary-button"
-                    type="button"
-                    onClick={() => setReloadKey((key) => key + 1)}
-                  >
-                    Try again
-                  </button>
-                </div>
-              )}
-              {loadState === 'ready' && invitations.length === 0 && (
-                <EmptyState
-                  title="No invitations yet"
-                  description="Invitations from employers will appear here."
-                  action={<Link className="profile-secondary-button" to="/jobs">Browse jobs</Link>}
-                />
-              )}
-              {loadState === 'ready' && invitations.length > 0 && visibleInvitations.length === 0 && (
-                <EmptyState
-                  title={`No ${statusFilter} invitations`}
-                  description="Try another status filter to see more invitations."
-                />
-              )}
-              {loadState === 'ready' && visibleInvitations.length > 0 && (
-                <div className="employer-job-list">
-                  {visibleInvitations.map((invitation) => {
-                    const id = recordId(invitation);
-                    return (
-                      <InvitationCard
-                        key={id}
-                        invitation={invitation}
-                        role="worker"
-                        onRespond={respondToInvitation}
-                        isActionLoading={String(actionLoadingId) === String(id)}
-                      />
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </>
+        )}
+        {loadState === 'ready' && visibleInvitations.length > 0 && (
+          <div className="grid gap-4">
+            {visibleInvitations.map((invitation) => (
+              <InvitationCard
+                key={invitationId(invitation)}
+                invitation={invitation}
+                role="worker"
+                isProcessing={processingId !== null}
+                onAccept={(item) => respondToInvitation(item, INVITATION_STATUS.ACCEPTED)}
+                onReject={(item) => respondToInvitation(item, INVITATION_STATUS.REJECTED)}
+              />
+            ))}
+          </div>
         )}
       </section>
     </main>

@@ -1,38 +1,35 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BriefcaseBusiness, CheckCircle2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, BriefcaseBusiness } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
-import { ApplicationCard } from '../components/applications/ApplicationCard.jsx';
+import ApplicationCard from '../components/applications/ApplicationCard.jsx';
+import ApplicationDetailsModal from '../components/applications/ApplicationDetailsModal.jsx';
+import ConfirmationDialog from '../components/common/ConfirmationDialog.jsx';
+import EmptyState from '../components/common/EmptyState.jsx';
+import ErrorState from '../components/common/ErrorState.jsx';
+import LoadingState from '../components/common/LoadingState.jsx';
 import { HiringOfferForm } from '../components/hirings/HiringOfferForm.jsx';
+import { APPLICATION_STATUS, applicationsApi } from '../services/applications.js';
 import { jobsApi } from '../services/jobs.js';
-import { applicationsApi } from '../services/applications.js';
 import { getEmployerHirings } from '../services/hirings.js';
 
-const APPLICATION_FILTERS = ['All', 'pending', 'accepted', 'rejected'];
+const PAGE_SIZE = 50;
 const ACTIVE_HIRING_STATUSES = new Set(['Pending', 'Accepted', 'Active']);
 
-function recordId(record) {
-  return record?._id ?? record?.id;
+const statusFilters = [
+  { value: 'all', label: 'All' },
+  { value: APPLICATION_STATUS.PENDING, label: 'Pending' },
+  { value: APPLICATION_STATUS.ACCEPTED, label: 'Accepted' },
+  { value: APPLICATION_STATUS.REJECTED, label: 'Rejected' },
+];
+
+function itemId(item) {
+  return item?._id ?? item?.id;
 }
 
 function referenceId(reference) {
-  return typeof reference === 'object' && reference !== null
-    ? recordId(reference)
-    : reference;
-}
-
-function normalizeStatus(status) {
-  return typeof status === 'string' ? status.trim().toLowerCase() : '';
-}
-
-async function fetchAllPages(fetchPage) {
-  const firstPage = await fetchPage(1);
-  const pageCount = Math.max(1, Number(firstPage.meta?.totalPages) || 1);
-  const remaining = await Promise.all(
-    Array.from({ length: pageCount - 1 }, (_, index) => fetchPage(index + 2)),
-  );
-  return [firstPage, ...remaining].flatMap((page) => page.data ?? []);
+  return reference && typeof reference === 'object' ? itemId(reference) : reference;
 }
 
 function matchesHiring(hiring, applicationId) {
@@ -40,42 +37,47 @@ function matchesHiring(hiring, applicationId) {
     && String(referenceId(hiring.applicationId)) === String(applicationId);
 }
 
-function LoadingState() {
-  return (
-    <div className="profile-skeleton" role="status" aria-label="Loading applications">
-      <span /><span /><span />
-    </div>
-  );
+function isValidListResponse(result) {
+  return Array.isArray(result?.data)
+    && Number.isInteger(result?.meta?.totalPages)
+    && result.meta.totalPages >= 0;
 }
 
-function ErrorState({ message, onRetry }) {
-  return (
-    <div className="profile-load-error" role="alert">
-      <p>{message}</p>
-      <button className="profile-secondary-button" type="button" onClick={onRetry}>Try again</button>
-    </div>
-  );
+function getLoadErrorMessage(error) {
+  return error instanceof Error && error.message === 'The list response was incomplete. Please try again.'
+    ? error.message
+    : getApiErrorMessage(error);
 }
 
-function EmptyState({ title, description, action }) {
-  return (
-    <section className="job-state-card">
-      <h2>{title}</h2>
-      <p>{description}</p>
-      {action}
-    </section>
-  );
+async function loadAllPages(fetchPage, token) {
+  const firstPage = await fetchPage(token, { page: 1, limit: PAGE_SIZE });
+  if (!isValidListResponse(firstPage)) {
+    throw new Error('The list response was incomplete. Please try again.');
+  }
+  const items = [...firstPage.data];
+  for (let page = 2; page <= firstPage.meta.totalPages; page += 1) {
+    const result = await fetchPage(token, { page, limit: PAGE_SIZE });
+    if (!isValidListResponse(result)) {
+      throw new Error('The list response was incomplete. Please try again.');
+    }
+    items.push(...result.data);
+  }
+  return items;
 }
 
-function PageHeader() {
+function EmployerApplicationsHeader() {
   return (
     <header className="dashboard-header">
       <Link className="brand dashboard-brand" to="/dashboard">
-        <span className="brand-mark"><BriefcaseBusiness size={20} strokeWidth={2.2} /></span>
+        <span className="brand-mark">
+          <BriefcaseBusiness size={20} strokeWidth={2.2} />
+        </span>
         <span className="brand-name">Rojgar Setu</span>
       </Link>
-      <nav className="job-nav" aria-label="Employer application navigation">
+      <nav className="job-nav" aria-label="Employer navigation">
         <Link to="/employer/jobs">My posted jobs</Link>
+        <Link aria-current="page" to="/employer/applications">Applications</Link>
+        <Link to="/employer/invitations">Invitations</Link>
         <Link to="/dashboard">Dashboard</Link>
       </nav>
     </header>
@@ -84,261 +86,359 @@ function PageHeader() {
 
 export function EmployerApplicationsPage() {
   const { token, user } = useAuth();
-  const hasEmployerCapability = Boolean(user?.capabilities?.includes('employer'));
-  const [requirements, setRequirements] = useState([]);
+  const hasEmployerAccess = user?.capabilities?.includes('employer') ?? false;
+  const [jobs, setJobs] = useState([]);
+  const [selectedJobId, setSelectedJobId] = useState('');
+  const [jobFetchState, setJobFetchState] = useState(null);
   const [applications, setApplications] = useState([]);
   const [hirings, setHirings] = useState([]);
-  const [loadState, setLoadState] = useState('loading');
-  const [loadError, setLoadError] = useState('');
-  const [reloadKey, setReloadKey] = useState(0);
-  const [selectedRequirement, setSelectedRequirement] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('All');
-  const [actionLoadingId, setActionLoadingId] = useState(null);
-  const [selectedApplication, setSelectedApplication] = useState(null);
-  const [feedback, setFeedback] = useState(null);
+  const [applicationFetchState, setApplicationFetchState] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [jobsReloadKey, setJobsReloadKey] = useState(0);
+  const [applicationsReloadKey, setApplicationsReloadKey] = useState(0);
+  const [selectedApplicationId, setSelectedApplicationId] = useState(null);
+  const [selectedHiringApplication, setSelectedHiringApplication] = useState(null);
+  const [reviewAction, setReviewAction] = useState(null);
+  const [isReviewing, setIsReviewing] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
+  const [actionError, setActionError] = useState('');
+  const reviewInProgressRef = useRef(false);
 
-  useEffect(() => {
-    if (!hasEmployerCapability) return undefined;
-    let active = true;
-
-    async function loadPage() {
-      setLoadState('loading');
-      setLoadError('');
-      try {
-        const [employerRequirements, hiringRecords] = await Promise.all([
-          fetchAllPages((page) => jobsApi.listMine(token, { page, limit: 50 })),
-          fetchAllPages((page) => getEmployerHirings(token, { page, limit: 50 })),
-        ]);
-        const applicationPages = await Promise.all(
-          employerRequirements.map(async (requirement) => {
-            const records = await fetchAllPages((page) =>
-              applicationsApi.listForRequirement(token, recordId(requirement), {
-                page,
-                limit: 50,
-              }),
-            );
-            return records.map((application) => ({ ...application, requirement }));
-          }),
-        );
-        if (active) {
-          setRequirements(employerRequirements);
-          setApplications(applicationPages.flat());
-          setHirings(hiringRecords);
-          setLoadState('ready');
-        }
-      } catch (requestError) {
-        if (active) {
-          setLoadError(getApiErrorMessage(requestError));
-          setLoadState('error');
-        }
-      }
-    }
-
-    loadPage();
-    return () => { active = false; };
-  }, [hasEmployerCapability, reloadKey, token]);
-
-  async function updateApplicationStatus(id, status) {
-    if (actionLoadingId) return;
-    const original = applications.find((item) => String(recordId(item)) === String(id));
-    if (!original) return;
-
-    setFeedback(null);
-    setActionLoadingId(id);
-    setApplications((current) =>
-      current.map((item) => String(recordId(item)) === String(id)
-        ? { ...item, status }
-        : item),
-    );
-    try {
-      const updated = await applicationsApi.updateStatus(token, id, status);
-      setApplications((current) =>
-        current.map((item) => String(recordId(item)) === String(id)
-          ? { ...item, ...updated, worker: item.worker, requirement: item.requirement }
-          : item),
-      );
-      setFeedback({ type: 'success', message: `Application ${status}.` });
-    } catch (requestError) {
-      setApplications((current) =>
-        current.map((item) => String(recordId(item)) === String(id) ? original : item),
-      );
-      setFeedback({ type: 'error', message: getApiErrorMessage(requestError) });
-    } finally {
-      setActionLoadingId(null);
-    }
-  }
-
-  const visibleApplications = useMemo(
-    () => applications.filter((application) => {
-      const matchesStatus = statusFilter === 'All'
-        || normalizeStatus(application.status) === statusFilter;
-      const matchesRequirement = selectedRequirement === 'all'
-        || String(referenceId(application.requirement)) === selectedRequirement;
-      return matchesStatus && matchesRequirement;
-    }),
-    [applications, selectedRequirement, statusFilter],
+  const jobsRequestKey = `${token ?? ''}:${jobsReloadKey}`;
+  const currentJobFetchState = jobFetchState?.key === jobsRequestKey ? jobFetchState : null;
+  const jobsLoadState = currentJobFetchState?.status ?? 'loading';
+  const selectedJob = jobs.find((job) => String(itemId(job)) === String(selectedJobId))
+    ?? jobs[0]
+    ?? null;
+  const activeJobId = itemId(selectedJob);
+  const applicationsRequestKey = `${token ?? ''}:${activeJobId ?? ''}:${applicationsReloadKey}`;
+  const currentApplicationFetchState = applicationFetchState?.key === applicationsRequestKey
+    ? applicationFetchState
+    : null;
+  const applicationsLoadState = currentApplicationFetchState?.status ?? 'loading';
+  const selectedApplication = applications.find(
+    (application) => String(itemId(application)) === String(selectedApplicationId),
+  );
+  const pendingReviewApplication = applications.find(
+    (application) => String(itemId(application)) === String(reviewAction?.id),
+  );
+  const visibleApplications = applications.filter(
+    (application) => statusFilter === 'all' || application.status === statusFilter,
   );
 
-  function openHiringOffer(application) {
-    setSelectedApplication(application);
+  useEffect(() => {
+    if (!hasEmployerAccess) return undefined;
+
+    let active = true;
+    Promise.all([
+      loadAllPages((authToken, params) => jobsApi.listMine(authToken, params), token),
+      loadAllPages((authToken, params) => getEmployerHirings(authToken, params), token),
+    ])
+      .then(([result, hiringRecords]) => {
+        if (!active) return;
+        setJobs(result);
+        setHirings(hiringRecords);
+        setSelectedJobId((current) => (
+          current && result.some((job) => String(itemId(job)) === String(current))
+            ? current
+            : String(itemId(result[0]) ?? '')
+        ));
+        setJobFetchState({ key: jobsRequestKey, status: 'ready' });
+      })
+      .catch((requestError) => {
+        if (active) {
+          setJobFetchState({
+            key: jobsRequestKey,
+            status: 'error',
+            error: getLoadErrorMessage(requestError),
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [hasEmployerAccess, jobsRequestKey, token]);
+
+  useEffect(() => {
+    if (!hasEmployerAccess || jobsLoadState !== 'ready' || !activeJobId) return undefined;
+
+    let active = true;
+    loadAllPages(
+      (authToken, params) => applicationsApi.listForRequirement(authToken, activeJobId, params),
+      token,
+    )
+      .then((result) => {
+        if (!active) return;
+        setApplications(result);
+        setApplicationFetchState({ key: applicationsRequestKey, status: 'ready' });
+      })
+      .catch((requestError) => {
+        if (active) {
+          setApplicationFetchState({
+            key: applicationsRequestKey,
+            status: 'error',
+            error: getLoadErrorMessage(requestError),
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activeJobId, applicationsRequestKey, hasEmployerAccess, jobsLoadState, token]);
+
+  function retryLoading() {
+    if (jobsLoadState === 'error') setJobsReloadKey((key) => key + 1);
+    else setApplicationsReloadKey((key) => key + 1);
   }
 
-  function closeHiringOffer() {
-    setSelectedApplication(null);
+  function requestReview(application, decision) {
+    if (
+      reviewInProgressRef.current
+      || application?.status !== APPLICATION_STATUS.PENDING
+      || !itemId(application)
+    ) {
+      return;
+    }
+    setActionError('');
+    setSuccessMessage('');
+    setReviewAction({ id: itemId(application), decision });
+  }
+
+  async function confirmReview() {
+    if (!pendingReviewApplication || reviewInProgressRef.current) return;
+
+    reviewInProgressRef.current = true;
+    setIsReviewing(true);
+    setActionError('');
+    const { id, decision } = reviewAction;
+    try {
+      const updatedApplication = decision === APPLICATION_STATUS.ACCEPTED
+        ? await applicationsApi.accept(token, id)
+        : await applicationsApi.reject(token, id);
+      setApplications((current) => current.map((application) => (
+        String(itemId(application)) === String(id)
+          ? {
+            ...application,
+            ...updatedApplication,
+            requirement: application.requirement,
+            worker: application.worker,
+          }
+          : application
+      )));
+      setSuccessMessage(
+        decision === APPLICATION_STATUS.ACCEPTED
+          ? 'Application accepted.'
+          : 'Application rejected.',
+      );
+      setReviewAction(null);
+    } catch (requestError) {
+      setActionError(getApiErrorMessage(requestError));
+    } finally {
+      reviewInProgressRef.current = false;
+      setIsReviewing(false);
+    }
   }
 
   function onHiringCreated(hiring) {
     setHirings((current) => [hiring, ...current]);
-    setSelectedApplication(null);
-    setFeedback({
-      type: 'success',
-      message: 'Hiring offer created. ',
-      showHiringLink: true,
-    });
+    setSelectedHiringApplication(null);
+    setSuccessMessage('Hiring offer created. View hiring agreements');
   }
 
-  const selectedJob = selectedApplication?.requirement;
-  const selectedWorker = selectedApplication?.worker;
-  const workerForOffer = selectedWorker && {
-    ...selectedWorker,
-    id: recordId(selectedWorker),
-    displayName: selectedWorker.userId?.name
-      ?? selectedWorker.displayName
+  const hiringRequirement = selectedHiringApplication?.requirement ?? selectedJob;
+  const hiringWorker = selectedHiringApplication?.worker;
+  const workerForOffer = hiringWorker && {
+    ...hiringWorker,
+    id: itemId(hiringWorker),
+    displayName: hiringWorker.userId?.name
+      ?? hiringWorker.name
+      ?? hiringWorker.displayName
       ?? 'Worker',
   };
 
+  if (!hasEmployerAccess) {
+    return (
+      <main className="dashboard-page">
+        <EmployerApplicationsHeader />
+        <section className="profile-content job-content">
+          <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> Dashboard</Link>
+          <div className="job-state-card mt-6" role="alert">
+            <h1 className="m-0 text-xl font-semibold text-[#18372e]">Employer access required</h1>
+            <p>You need an employer profile to review received applications.</p>
+            <Link className="profile-secondary-button" to="/profiles/employer">Set up employer profile</Link>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  const loadState = jobsLoadState === 'error' || jobsLoadState === 'loading'
+    ? jobsLoadState
+    : activeJobId
+      ? applicationsLoadState
+      : 'ready';
+  const loadError = jobsLoadState === 'error'
+    ? currentJobFetchState?.error
+    : currentApplicationFetchState?.error;
+
   return (
     <main className="dashboard-page">
-      <PageHeader />
+      <EmployerApplicationsHeader />
       <section className="profile-content job-content">
-        <Link className="profile-back-link" to="/dashboard">
-          <ArrowLeft size={15} aria-hidden="true" /> Dashboard
-        </Link>
+        <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> Dashboard</Link>
+        <div className="job-page-title">
+          <div>
+            <p className="form-eyebrow">Manage your hiring</p>
+            <h1>Received applications</h1>
+            <p className="dashboard-description">Review applicants for the jobs you have posted.</p>
+          </div>
+          <Link className="profile-secondary-button" to="/employer/jobs">
+            <BriefcaseBusiness size={16} /> My posted jobs
+          </Link>
+        </div>
 
-        {!hasEmployerCapability ? (
-          <EmptyState
-            title="Employer access required"
-            description="You need employer capability to review applications."
-            action={<Link className="profile-secondary-button" to="/dashboard">Return to dashboard</Link>}
-          />
-        ) : (
-          <>
-            <div className="job-page-title">
-              <div>
-                <p className="form-eyebrow">For employers</p>
-                <h1>Applications</h1>
-                <p className="dashboard-description">Review applicants for your posted jobs.</p>
-              </div>
-            </div>
+        {jobsLoadState === 'ready' && jobs.length > 1 && (
+          <div className="mb-5 max-w-xl">
+            <label className="mb-2 block text-sm font-semibold text-[#365248]" htmlFor="application-job-filter">
+              Filter by job
+            </label>
+            <select
+              id="application-job-filter"
+              className="min-h-11 w-full rounded-lg border border-[#dce5df] bg-white px-3 text-sm text-[#365248] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#458568]"
+              value={String(activeJobId ?? '')}
+              onChange={(event) => {
+                setSelectedJobId(event.target.value);
+                setStatusFilter('all');
+                setSelectedApplicationId(null);
+              }}
+            >
+              {jobs.map((job) => (
+                <option key={itemId(job)} value={itemId(job)}>{job.title}</option>
+              ))}
+            </select>
+          </div>
+        )}
 
-            {feedback && (
-              <div
-                className={`form-alert${feedback.type === 'success' ? ' success' : ''}`}
-                role={feedback.type === 'success' ? 'status' : 'alert'}
+        {jobsLoadState === 'ready' && activeJobId && (
+          <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Filter applications by status">
+            {statusFilters.map(({ value, label }) => (
+              <button
+                key={value}
+                aria-pressed={statusFilter === value}
+                className={`min-h-10 rounded-full border px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#458568] ${
+                  statusFilter === value
+                    ? 'border-[#176345] bg-[#176345] text-white'
+                    : 'border-[#dce5df] bg-white text-[#365248] hover:bg-[#f5f8f6]'
+                }`}
+                type="button"
+                onClick={() => setStatusFilter(value)}
               >
-                {feedback.type === 'success' && <CheckCircle2 size={17} aria-hidden="true" />}
-                <span>
-                  {feedback.message}
-                  {feedback.showHiringLink && (
-                    <Link className="ml-1 font-semibold underline" to="/employer/hirings">
-                      View hiring agreements
-                    </Link>
-                  )}
-                </span>
-              </div>
-            )}
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
-            {requirements.length > 1 && (
-              <label className="profile-field mt-5 max-w-xl" htmlFor="application-job-filter">
-                <span>Filter by job</span>
-                <select
-                  id="application-job-filter"
-                  value={selectedRequirement}
-                  onChange={(event) => setSelectedRequirement(event.target.value)}
+        {loadState === 'loading' && <LoadingState message="Loading employer applications..." />}
+        {loadState === 'error' && <ErrorState message={loadError} onRetry={retryLoading} />}
+        {loadState === 'ready' && successMessage && (
+          <div className="mb-5 rounded-xl border border-[#b8dfc7] bg-[#f3fbf5] px-4 py-3 text-sm font-medium text-[#246340]" role="status">
+            {successMessage.startsWith('Hiring offer created')
+              ? <>Hiring offer created. <Link className="font-semibold underline" to="/employer/hirings">View hiring agreements</Link></>
+              : successMessage}
+          </div>
+        )}
+        {loadState === 'ready' && actionError && (
+          <div className="mb-5">
+            <ErrorState message={actionError} />
+          </div>
+        )}
+        {loadState === 'ready' && jobs.length === 0 && (
+          <EmptyState
+            title="No jobs posted yet"
+            description="Post a job to start receiving applications from workers."
+            action={<Link className="profile-secondary-button" to="/jobs/new">Post a job</Link>}
+          />
+        )}
+        {loadState === 'ready' && jobs.length > 0 && visibleApplications.length === 0 && (
+          <EmptyState
+            title={applications.length === 0 ? 'No applications yet' : `No ${statusFilter} applications`}
+            description={applications.length === 0
+              ? `Applications for ${selectedJob?.title ?? 'this job'} will appear here.`
+              : 'There are no applications with this status for the selected job.'}
+            action={applications.length > 0 && statusFilter !== 'all'
+              ? (
+                <button
+                  className="profile-secondary-button"
+                  type="button"
+                  onClick={() => setStatusFilter('all')}
                 >
-                  <option value="all">All jobs</option>
-                  {requirements.map((requirement) => (
-                    <option key={recordId(requirement)} value={recordId(requirement)}>
-                      {requirement.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-
-            <div className="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Filter applications by status">
-              {APPLICATION_FILTERS.map((status) => {
-                const selected = statusFilter === status;
-                return (
-                  <button
-                    key={status}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    className={`rounded-full border px-3 py-2 text-sm font-semibold capitalize transition-colors ${
-                      selected
-                        ? 'border-[#176345] bg-[#eaf6ed] text-[#176345]'
-                        : 'border-[#dce5df] bg-white text-[#53675d] hover:bg-[#f5f8f6]'
-                    }`}
-                    onClick={() => setStatusFilter(status)}
-                  >
-                    {status}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-5">
-              {loadState === 'loading' && <LoadingState />}
-              {loadState === 'error' && (
-                <ErrorState message={loadError} onRetry={() => setReloadKey((key) => key + 1)} />
-              )}
-              {loadState === 'ready' && applications.length === 0 && (
-                <EmptyState
-                  title="No applications yet"
-                  description="Applications for your open jobs will appear here."
-                  action={<Link className="profile-secondary-button" to="/employer/jobs">View posted jobs</Link>}
-                />
-              )}
-              {loadState === 'ready' && applications.length > 0 && visibleApplications.length === 0 && (
-                <EmptyState
-                  title="No matching applications"
-                  description="Try another status or job filter."
-                />
-              )}
-              {loadState === 'ready' && visibleApplications.length > 0 && (
-                <div className="employer-job-list">
-                  {visibleApplications.map((application) => {
-                    const id = recordId(application);
-                    return (
-                      <ApplicationCard
-                        key={id}
-                        application={application}
-                        isActionLoading={String(actionLoadingId) === String(id)}
-                        onStatusChange={updateApplicationStatus}
-                        onInitiateHiring={openHiringOffer}
-                        hasHiring={hirings.some((hiring) => matchesHiring(hiring, id))}
-                      />
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {selectedApplication && workerForOffer && (
-              <HiringOfferForm
-                isOpen
-                onClose={closeHiringOffer}
-                worker={workerForOffer}
-                jobId={referenceId(selectedJob)}
-                applicationId={recordId(selectedApplication)}
-                defaultTitle={selectedJob?.title || ''}
-                onSuccess={onHiringCreated}
+                  View all applications
+                </button>
+              )
+              : null}
+          />
+        )}
+        {loadState === 'ready' && visibleApplications.length > 0 && (
+          <div className="grid gap-4">
+            {visibleApplications.map((application) => (
+              <ApplicationCard
+                key={itemId(application)}
+                application={application}
+                requirement={selectedJob}
+                role="employer"
+                isLoading={isReviewing}
+                onViewDetails={(item) => setSelectedApplicationId(itemId(item))}
+                onAccept={(item) => requestReview(item, APPLICATION_STATUS.ACCEPTED)}
+                onReject={(item) => requestReview(item, APPLICATION_STATUS.REJECTED)}
+                onInitiateHiring={setSelectedHiringApplication}
+                hasHiring={hirings.some((hiring) => matchesHiring(hiring, itemId(application)))}
               />
-            )}
-          </>
+            ))}
+          </div>
         )}
       </section>
+
+      {selectedApplication && (
+        <ApplicationDetailsModal
+          isOpen
+          application={selectedApplication}
+          requirement={selectedJob}
+          role="employer"
+          isLoading={isReviewing}
+          onClose={() => setSelectedApplicationId(null)}
+          onAccept={(item) => requestReview(item, APPLICATION_STATUS.ACCEPTED)}
+          onReject={(item) => requestReview(item, APPLICATION_STATUS.REJECTED)}
+        />
+      )}
+
+      {selectedHiringApplication && workerForOffer && (
+        <HiringOfferForm
+          isOpen
+          onClose={() => setSelectedHiringApplication(null)}
+          worker={workerForOffer}
+          jobId={referenceId(hiringRequirement)}
+          applicationId={itemId(selectedHiringApplication)}
+          defaultTitle={hiringRequirement?.title ?? ''}
+          onSuccess={onHiringCreated}
+        />
+      )}
+
+      <ConfirmationDialog
+        isOpen={Boolean(pendingReviewApplication)}
+        title={reviewAction?.decision === APPLICATION_STATUS.ACCEPTED ? 'Accept this application?' : 'Reject this application?'}
+        message={`Are you sure you want to ${reviewAction?.decision === APPLICATION_STATUS.ACCEPTED ? 'accept' : 'reject'} this application?`}
+        confirmLabel={reviewAction?.decision === APPLICATION_STATUS.ACCEPTED ? 'Accept application' : 'Reject application'}
+        cancelLabel="Cancel"
+        variant={reviewAction?.decision === APPLICATION_STATUS.REJECTED ? 'danger' : 'primary'}
+        isLoading={isReviewing}
+        onConfirm={confirmReview}
+        onCancel={() => setReviewAction(null)}
+      />
     </main>
   );
 }
+
+export default EmployerApplicationsPage;
