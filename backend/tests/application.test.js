@@ -10,6 +10,7 @@ import Session from '../src/modules/auth/session.model.js';
 import Requirement from '../src/modules/requirements/requirement.model.js';
 import User from '../src/modules/users/user.model.js';
 import WorkerProfile from '../src/modules/workers/worker.model.js';
+import Conversation from '../src/modules/conversations/conversation.model.js';
 
 // Unlike the stubbed suites, these need a running MongoDB: the unique index and
 // the conditional vacancy update cannot be exercised with in-memory stubs.
@@ -105,7 +106,8 @@ describe('job applications API', () => {
       throw new Error(`application tests need a running MongoDB: ${error.message}`);
     }
     await Promise.all(
-      [Application, Requirement, WorkerProfile, User, Session].map((model) => model.init()),
+      [Application, Conversation, Requirement, WorkerProfile, User, Session]
+        .map((model) => model.init()),
     );
 
     server = app.listen(0);
@@ -125,7 +127,8 @@ describe('job applications API', () => {
 
   beforeEach(async () => {
     await Promise.all(
-      [Application, Requirement, WorkerProfile, User, Session].map((model) => model.deleteMany({})),
+      [Application, Conversation, Requirement, WorkerProfile, User, Session]
+        .map((model) => model.deleteMany({})),
     );
     employer = await makeUser('employer-a', ['employer']);
     otherEmployer = await makeUser('employer-b', ['employer']);

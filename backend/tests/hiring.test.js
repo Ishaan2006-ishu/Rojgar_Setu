@@ -8,10 +8,12 @@ import Application from '../src/modules/applications/application.model.js';
 import { createSession } from '../src/modules/auth/auth.service.js';
 import Session from '../src/modules/auth/session.model.js';
 import Hiring from '../src/modules/hirings/hiring.model.js';
+import NegotiationOffer from '../src/modules/negotiations/negotiation-offer.model.js';
 import Invitation from '../src/modules/invitations/invitation.model.js';
 import Requirement from '../src/modules/requirements/requirement.model.js';
 import User from '../src/modules/users/user.model.js';
 import WorkerProfile from '../src/modules/workers/worker.model.js';
+import Conversation from '../src/modules/conversations/conversation.model.js';
 
 const dbName = `rs_hirings_test_${randomUUID().slice(0, 8)}`;
 
@@ -113,6 +115,8 @@ describe('hirings API', () => {
       compensationType: 'Daily',
       startDate: new Date(Date.now() + 86_400_000).toISOString(),
       workDuration: '3 days',
+      workingHours: '9 AM - 5 PM',
+      weeklyOff: 'Sunday',
       terms: 'Materials provided by employer.',
       ...overrides,
     };
@@ -140,7 +144,7 @@ describe('hirings API', () => {
       throw new Error(`hiring tests need a running MongoDB: ${error.message}`);
     }
     await Promise.all(
-      [Application, Hiring, Invitation, Requirement, WorkerProfile, User, Session]
+      [Application, Hiring, NegotiationOffer, Conversation, Invitation, Requirement, WorkerProfile, User, Session]
         .map((model) => model.init()),
     );
 
@@ -161,7 +165,7 @@ describe('hirings API', () => {
 
   beforeEach(async () => {
     await Promise.all(
-      [Application, Hiring, Invitation, Requirement, WorkerProfile, User, Session]
+      [Application, Hiring, NegotiationOffer, Conversation, Invitation, Requirement, WorkerProfile, User, Session]
         .map((model) => model.deleteMany({})),
     );
     employer = await makeUser('hiring-employer', ['employer']);
@@ -342,6 +346,133 @@ describe('hirings API', () => {
     );
     assert.equal(rejected.status, 200, JSON.stringify(rejected.body));
     assert.equal(rejected.body.data.status, 'Rejected');
+  });
+
+  it('preserves negotiation rounds, authorizes replies, and finalizes only the latest offer', async () => {
+    const source = await makeSource(workers[0]);
+    const created = await createHiring(workers[0], source.source);
+    const hiringId = created.body.data._id;
+    const initial = await call('GET', `/negotiations/${hiringId}/history`, { as: workers[0] });
+    assert.equal(initial.status, 200, JSON.stringify(initial.body));
+    assert.equal(initial.body.data.offers.length, 1);
+    assert.equal(initial.body.data.offers[0].proposedByRole, 'employer');
+    const initialOfferId = initial.body.data.offers[0]._id;
+
+    const counteroffer = {
+      compensationAmount: 1800,
+      compensationType: 'Daily',
+      workingHours: '8 AM - 4 PM',
+      weeklyOff: 'Monday',
+      jobDuration: '4 days',
+      startDate: '2026-03-01',
+      additionalTerms: 'Include transportation.',
+    };
+    assertError(
+      await call('POST', `/negotiations/${hiringId}/offers`, {
+        as: employer,
+        body: counteroffer,
+      }),
+      409,
+      'CONFLICT',
+    );
+    assertError(
+      await call('GET', `/negotiations/${hiringId}/history`, { as: stranger }),
+      403,
+      'FORBIDDEN',
+    );
+
+    const workerCounter = await call('POST', `/negotiations/${hiringId}/offers`, {
+      as: workers[0],
+      body: counteroffer,
+    });
+    assert.equal(workerCounter.status, 201, JSON.stringify(workerCounter.body));
+    assert.equal(workerCounter.body.data.proposedByRole, 'worker');
+    assertError(
+      await call('PATCH', `/negotiations/offers/${workerCounter.body.data._id}/respond`, {
+        as: workers[0],
+        body: { decision: 'Accept' },
+      }),
+      403,
+      'FORBIDDEN',
+    );
+
+    const employerCounter = await call('POST', `/negotiations/${hiringId}/offers`, {
+      as: employer,
+      body: { ...counteroffer, compensationAmount: 1700 },
+    });
+    assert.equal(employerCounter.status, 201, JSON.stringify(employerCounter.body));
+    assertError(
+      await call('PATCH', `/negotiations/offers/${workerCounter.body.data._id}/respond`, {
+        as: employer,
+        body: { decision: 'Accept' },
+      }),
+      409,
+      'CONFLICT',
+    );
+
+    const accepted = await call(
+      'PATCH',
+      `/negotiations/offers/${employerCounter.body.data._id}/respond`,
+      { as: workers[0], body: { decision: 'Accept' } },
+    );
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+
+    const hiring = await Hiring.findById(hiringId).lean();
+    assert.equal(hiring.status, 'Accepted');
+    assert.equal(hiring.negotiationStatus, 'Accepted');
+    assert.equal(hiring.agreementFinalized, true);
+    assert.equal(hiring.finalAgreedAmount, 1700);
+    assert.equal(hiring.finalCompensationType, 'Daily');
+    assert.equal(hiring.finalWorkingHours, '8 AM - 4 PM');
+    assert.equal(hiring.finalWeeklyOff, 'Monday');
+    assert.equal(hiring.finalJobDuration, '4 days');
+    assert.equal(new Date(hiring.finalStartDate).toISOString().slice(0, 10), '2026-03-01');
+    assert.equal(hiring.finalAdditionalTerms, 'Include transportation.');
+
+    const history = await call('GET', `/negotiations/${hiringId}`, { as: employer });
+    assert.equal(history.body.data.offers.length, 3);
+    assert.equal(history.body.data.offers[0].status, 'Countered');
+    assert.equal(history.body.data.offers[1].status, 'Countered');
+    assert.equal(history.body.data.offers[2].status, 'Accepted');
+    assert.equal(history.body.data.offers[0]._id, initialOfferId);
+    assert.equal(history.body.data.agreementFinalized, true);
+    assertError(
+      await call('PATCH', `/negotiations/offers/${employerCounter.body.data._id}/respond`, {
+        as: workers[0],
+        body: { decision: 'Reject' },
+      }),
+      409,
+      'CONFLICT',
+    );
+  });
+
+  it('validates counteroffer terms and lets only the recipient reject', async () => {
+    const source = await makeSource(workers[1]);
+    const created = await createHiring(workers[1], source.source);
+    const hiringId = created.body.data._id;
+    const invalid = await call('POST', `/negotiations/${hiringId}/offers`, {
+      as: workers[1],
+      body: {
+        compensationAmount: -5,
+        compensationType: 'Weekly',
+        workingHours: '',
+        weeklyOff: 'Sunday',
+        jobDuration: '2 weeks',
+        startDate: 'not-a-date',
+      },
+    });
+    assertError(invalid, 400, 'VALIDATION_ERROR');
+
+    const history = await call('GET', `/negotiations/${hiringId}`, { as: workers[1] });
+    const offerId = history.body.data.offers[0]._id;
+    const rejected = await call('PATCH', `/negotiations/offers/${offerId}/respond`, {
+      as: workers[1],
+      body: { decision: 'Reject' },
+    });
+    assert.equal(rejected.status, 200, JSON.stringify(rejected.body));
+    const hiring = await Hiring.findById(hiringId).lean();
+    assert.equal(hiring.negotiationStatus, 'Rejected');
+    assert.equal(hiring.agreementFinalized, false);
   });
 
   it('enforces employer lifecycle transitions and rejects invalid transitions', async () => {
