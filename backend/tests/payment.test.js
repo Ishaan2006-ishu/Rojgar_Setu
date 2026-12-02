@@ -60,6 +60,32 @@ describe('payments', () => {
     };
   }
 
+  function createTestPaymentService(config) {
+    return createPaymentService({
+      config,
+      fetchImpl: async (url, options) => {
+        assert.match(options.headers.Authorization, /^Basic /);
+        if (url.endsWith('/orders')) {
+          orderCount += 1;
+          const order = JSON.parse(options.body);
+          return new Response(JSON.stringify({
+            id: `order_test_${orderCount}`,
+            amount: order.amount,
+            currency: order.currency,
+          }), { status: 200 });
+        }
+        return new Response(JSON.stringify({
+          id: 'payment_test_1',
+          order_id: 'order_test_1',
+          amount: 30_000,
+          currency: 'INR',
+          status: paymentStatus,
+          created_at: 1_767_000_000,
+        }), { status: 200 });
+      },
+    });
+  }
+
   before(async () => {
     await mongoose.connect(env.mongoUri, { dbName, serverSelectionTimeoutMS: 5000 });
     await Promise.all([Hiring, Payment, User, WorkerProfile].map((model) => model.init()));
@@ -97,29 +123,7 @@ describe('payments', () => {
     });
     orderCount = 0;
     paymentStatus = 'captured';
-    service = createPaymentService({
-      config: testConfig,
-      fetchImpl: async (url, options) => {
-        assert.match(options.headers.Authorization, /^Basic /);
-        if (url.endsWith('/orders')) {
-          orderCount += 1;
-          const order = JSON.parse(options.body);
-          return new Response(JSON.stringify({
-            id: `order_test_${orderCount}`,
-            amount: order.amount,
-            currency: order.currency,
-          }), { status: 200 });
-        }
-        return new Response(JSON.stringify({
-          id: 'payment_test_1',
-          order_id: 'order_test_1',
-          amount: 30_000,
-          currency: 'INR',
-          status: paymentStatus,
-          created_at: 1_767_000_000,
-        }), { status: 200 });
-      },
-    });
+    service = createTestPaymentService(testConfig);
   });
 
   it('creates an amount from finalized terms, verifies it, and prevents duplicate success', async () => {
@@ -265,6 +269,33 @@ describe('payments', () => {
     const retriedOrder = await service.createAdvanceOrder(employer._id, retryHiring._id);
     assert.equal(retriedOrder.order.id, failedOrder.order.id);
     assert.equal(orderCount, 2);
+  });
+
+  it('disables webhook processing without a webhook secret and still verifies checkout payments', async () => {
+    const hiring = await makeHiring();
+    const serviceWithoutWebhookSecret = createTestPaymentService({
+      ...testConfig,
+      razorpayWebhookSecret: null,
+    });
+    const created = await serviceWithoutWebhookSecret.createAdvanceOrder(employer._id, hiring._id);
+
+    assert.deepEqual(
+      await serviceWithoutWebhookSecret.handleWebhook(Buffer.from('{'), 'invalid-signature'),
+      { received: true, processed: false, disabled: true },
+    );
+    assert.equal((await Payment.findById(created.payment.id)).status, 'PENDING');
+
+    const signature = sign(
+      `${created.order.id}|payment_test_1`,
+      testConfig.razorpayKeySecret,
+    );
+    const verified = await serviceWithoutWebhookSecret.verifyPayment(employer._id, {
+      paymentRecordId: created.payment.id,
+      razorpayOrderId: created.order.id,
+      razorpayPaymentId: 'payment_test_1',
+      razorpaySignature: signature,
+    });
+    assert.equal(verified.status, 'SUCCESS');
   });
 
   it('requires authentication on payment APIs', async () => {

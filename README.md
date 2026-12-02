@@ -103,12 +103,15 @@ after joining again.
 
 ### Payments
 
-Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and
+Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and
 `PAYMENT_ADVANCE_PERCENTAGE` in `backend/.env` before enabling payments. The
 advance percentage is required at runtime and must be greater than 0 and no
 greater than 100; it is never supplied by the frontend. Keep all Razorpay
-secrets on the backend, and configure the webhook URL as
-`/api/payments/webhook` in the Razorpay dashboard.
+secrets on the backend. `RAZORPAY_WEBHOOK_SECRET` is optional: without it,
+webhook events are acknowledged but not verified or processed, and checkout
+payment status continues to be verified through `POST /api/payments/verify`.
+Configure the secret and `/api/payments/webhook` URL in the Razorpay dashboard
+to enable webhook processing.
 
 An employer can create an advance order only for an accepted, finalized hiring
 with `POST /api/payments/create-order` and `{ "hiringId": "..." }`. The amount
@@ -116,7 +119,9 @@ is derived from `finalAgreedAmount`; order amounts use paise. Verify Checkout
 responses with `POST /api/payments/verify`. Participants can view a hiring's
 payment history at `GET /api/payments/hiring/:hiringId`, or their recent payment
 history at `GET /api/payments/my-payments`. The backend verifies Razorpay
-webhook signatures and reconciles captured, failed, and refunded payments.
+Checkout payment signatures and provider status. When configured, it also
+verifies webhook signatures and reconciles captured, failed, and refunded
+payments.
 
 ## Frontend
 

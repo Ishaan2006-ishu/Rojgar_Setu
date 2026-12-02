@@ -437,6 +437,10 @@ export function createPaymentService({
   }
 
   async function handleWebhook(rawBody, signature) {
+    if (!config.razorpayWebhookSecret) {
+      return { received: true, processed: false, disabled: true };
+    }
+
     if (!verifyWebhookSignature(rawBody, signature)) {
       throw paymentError(400, 'INVALID_WEBHOOK_SIGNATURE', 'Razorpay webhook signature is invalid');
     }
