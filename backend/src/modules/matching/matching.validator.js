@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { createAuthError } from '../auth/auth.service.js';
 import { PAGINATION } from '../requirements/requirement.constants.js';
 
@@ -31,4 +32,11 @@ export function validateMatchingPagination(req, res, next) {
   } catch (error) {
     next(error);
   }
+}
+
+export function validateMatchingJobId(req, res, next) {
+  if (!mongoose.isValidObjectId(req.params.jobId)) {
+    return next(createAuthError(400, 'Job id is invalid'));
+  }
+  next();
 }

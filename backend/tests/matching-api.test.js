@@ -4,7 +4,6 @@ import mongoose from 'mongoose';
 import app from '../src/app.js';
 import { createSession } from '../src/modules/auth/auth.service.js';
 import Session from '../src/modules/auth/session.model.js';
-import EmployerProfile from '../src/modules/employers/employer.model.js';
 import Requirement from '../src/modules/requirements/requirement.model.js';
 import User from '../src/modules/users/user.model.js';
 import WorkerProfile from '../src/modules/workers/worker.model.js';
@@ -157,6 +156,182 @@ test('worker job matching authenticates, ranks available jobs, and paginates', a
     Session.findOne = originals.sessionFindOne;
     WorkerProfile.findOne = originals.workerFindOne;
     Requirement.find = originals.requirementFind;
+    await closeServer(server);
+  }
+});
+
+test('employer worker matching checks ownership and returns ranked private-safe workers', async () => {
+  const originals = {
+    userFindById: User.findById,
+    sessionCreate: Session.create,
+    sessionFindOne: Session.findOne,
+    requirementFindById: Requirement.findById,
+    workerFind: WorkerProfile.find,
+  };
+  const employer = { _id: new mongoose.Types.ObjectId(), capabilities: ['employer'] };
+  const otherEmployer = { _id: new mongoose.Types.ObjectId(), capabilities: ['employer'] };
+  const workerUser = { _id: new mongoose.Types.ObjectId(), capabilities: ['worker'] };
+  const users = new Map([
+    [String(employer._id), employer],
+    [String(otherEmployer._id), otherEmployer],
+    [String(workerUser._id), workerUser],
+  ]);
+  const sessions = new Map();
+  const jobId = new mongoose.Types.ObjectId();
+  const job = {
+    _id: jobId,
+    employer: employer._id,
+    occupation: 'Electrician',
+    requiredSkills: ['Wiring', 'Repairs'],
+    requiredExperienceYears: 4,
+    workLocation: {
+      area: 'Central', city: 'Delhi', coordinates: [77.209, 28.6139],
+    },
+    schedule: {
+      startAt: new Date('2027-01-02T10:00:00.000Z'),
+      endAt: new Date('2027-01-02T12:00:00.000Z'),
+    },
+    status: 'open',
+    vacanciesTotal: 2,
+    vacanciesFilled: 0,
+  };
+  const makeWorker = (id, overrides = {}) => ({
+    _id: new mongoose.Types.ObjectId(id),
+    userId: workerUser._id,
+    occupation: 'Electrician',
+    skills: ['Wiring', 'Repairs'],
+    experienceYears: 5,
+    availability: [{ dayOfWeek: 6, start: '09:00', end: '18:00' }],
+    location: {
+      area: 'Central', city: 'Delhi', coordinates: [77.209, 28.6139],
+    },
+    preferredRadiusKm: 10,
+    profileStatus: 'active',
+    bio: 'Personal biography',
+    expectedCompensation: { min: 1000, max: 2000 },
+    email: 'private@example.com',
+    ...overrides,
+  });
+  const workers = [
+    makeWorker('000000000000000000000011'),
+    makeWorker('000000000000000000000012', {
+      skills: ['Wiring'],
+      experienceYears: 1,
+      availability: [{ dayOfWeek: 0, start: '09:00', end: '18:00' }],
+      location: { area: 'East', city: 'Delhi' },
+    }),
+    makeWorker('000000000000000000000013', { profileStatus: 'paused' }),
+  ];
+  let workerFilter;
+  let selectedFields;
+  const jobs = new Map([[String(jobId), job]]);
+
+  User.findById = async (id) => users.get(String(id)) ?? null;
+  Session.create = async (data) => {
+    const session = { ...data, _id: new mongoose.Types.ObjectId(), revokedAt: null };
+    sessions.set(String(session._id), session);
+    return session;
+  };
+  Session.findOne = async (filter) => {
+    const session = sessions.get(String(filter._id));
+    return session && String(session.userId) === String(filter.userId) &&
+      session.revokedAt === null && session.expiresAt > filter.expiresAt.$gt
+      ? session
+      : null;
+  };
+  Requirement.findById = async (id) => jobs.get(String(id)) ?? null;
+  WorkerProfile.find = (filter) => {
+    workerFilter = filter;
+    return {
+      select(fields) {
+        selectedFields = fields;
+        return this;
+      },
+      async lean() {
+        return workers.filter((worker) =>
+          worker.profileStatus === filter.profileStatus &&
+          filter.occupation.$regex.test(worker.occupation),
+        );
+      },
+    };
+  };
+
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const employerToken = (await createSession(employer)).accessToken;
+    const otherEmployerToken = (await createSession(otherEmployer)).accessToken;
+    const workerToken = (await createSession(workerUser)).accessToken;
+    const path = `/api/matching/workers/${jobId}`;
+
+    let response = await fetch(`${baseUrl}${path}`);
+    assert.equal(response.status, 401);
+
+    response = await fetch(`${baseUrl}${path}`, {
+      headers: { authorization: `Bearer ${workerToken}` },
+    });
+    assert.equal(response.status, 403);
+
+    response = await fetch(`${baseUrl}/api/matching/workers/not-an-id`, {
+      headers: { authorization: `Bearer ${employerToken}` },
+    });
+    assert.equal(response.status, 400);
+
+    response = await fetch(`${baseUrl}${path}`, {
+      headers: { authorization: `Bearer ${otherEmployerToken}` },
+    });
+    assert.equal(response.status, 403);
+
+    response = await fetch(`${baseUrl}${path}?page=1&limit=1`, {
+      headers: { authorization: `Bearer ${employerToken}` },
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.success, true);
+    assert.deepEqual(result.meta, { page: 1, limit: 1, total: 2, totalPages: 2 });
+    assert.equal(result.data.length, 1);
+    assert.deepEqual(result.data[0].match, {
+      score: 100,
+      reasons: [
+        'occupation_match', 'skills_match', 'location_match',
+        'experience_match', 'availability_match',
+      ],
+    });
+    assert.equal(result.data[0]._id, String(workers[0]._id));
+    assert.deepEqual(Object.keys(result.data[0]).sort(), [
+      '_id', 'experienceYears', 'location', 'match', 'occupation', 'skills',
+    ]);
+    assert.equal('availability' in result.data[0], false);
+    assert.deepEqual(Object.keys(result.data[0].location), ['area', 'city']);
+    assert.equal('userId' in result.data[0], false);
+    assert.equal('bio' in result.data[0], false);
+    assert.equal('email' in result.data[0], false);
+    assert.equal('expectedCompensation' in result.data[0], false);
+    assert.equal(workerFilter.profileStatus, 'active');
+    assert.match(selectedFields, /experienceYears/);
+    assert.match(selectedFields, /location\.coordinates/);
+
+    response = await fetch(`${baseUrl}/api/matching/workers/${new mongoose.Types.ObjectId()}`, {
+      headers: { authorization: `Bearer ${employerToken}` },
+    });
+    assert.equal(response.status, 404);
+
+    jobs.set(String(jobId), { ...job, occupation: '' });
+    response = await fetch(`${baseUrl}${path}`, {
+      headers: { authorization: `Bearer ${employerToken}` },
+    });
+    assert.equal(response.status, 409);
+
+    jobs.set(String(jobId), { ...job, vacanciesFilled: job.vacanciesTotal });
+    response = await fetch(`${baseUrl}${path}`, {
+      headers: { authorization: `Bearer ${employerToken}` },
+    });
+    assert.equal(response.status, 409);
+  } finally {
+    User.findById = originals.userFindById;
+    Session.create = originals.sessionCreate;
+    Session.findOne = originals.sessionFindOne;
+    Requirement.findById = originals.requirementFindById;
+    WorkerProfile.find = originals.workerFind;
     await closeServer(server);
   }
 });

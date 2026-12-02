@@ -120,6 +120,11 @@ const requirementSchema = new mongoose.Schema(
       type: [{ type: String, trim: true, maxlength: LIMITS.SKILL_MAX }],
       default: [],
     },
+    requiredExperienceYears: {
+      type: Number,
+      min: 0,
+      max: LIMITS.EXPERIENCE_YEARS_MAX,
+    },
     workType: {
       type: String,
       enum: WORK_TYPES,

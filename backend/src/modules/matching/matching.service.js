@@ -5,11 +5,16 @@ import { REQUIREMENT_STATUS } from '../requirements/requirement.constants.js';
 import { scoreWorkerForJob } from './matching.scorer.js';
 
 const matchableRequirementFields = [
-  'title', 'description', 'occupation', 'requiredSkills', 'workType',
+  'title', 'description', 'occupation', 'requiredSkills', 'requiredExperienceYears', 'workType',
   'workLocation.area', 'workLocation.city', 'workLocation.coordinates',
   'schedule.startAt', 'schedule.endAt', 'schedule.durationHours',
   'vacanciesTotal', 'vacanciesFilled', 'pricing.method', 'pricing.amount',
   'pricing.currency', 'pricing.unit', 'status', 'createdAt',
+].join(' ');
+const matchableWorkerFields = [
+  'occupation', 'skills', 'experienceYears', 'availability',
+  'location.area', 'location.city', 'location.coordinates',
+  'preferredRadiusKm', 'profileStatus', '_id',
 ].join(' ');
 
 function escapeRegex(value) {
@@ -30,6 +35,9 @@ function toRecommendedJob(requirement, match) {
     description: requirement.description,
     occupation: requirement.occupation,
     requiredSkills: requirement.requiredSkills ?? [],
+    ...(requirement.requiredExperienceYears !== undefined && {
+      requiredExperienceYears: requirement.requiredExperienceYears,
+    }),
     workType: requirement.workType,
     workLocation: {
       ...(requirement.workLocation?.area && { area: requirement.workLocation.area }),
@@ -45,6 +53,43 @@ function toRecommendedJob(requirement, match) {
   };
 }
 
+function toRecommendedWorker(worker, match) {
+  return {
+    _id: String(worker._id),
+    occupation: worker.occupation,
+    skills: worker.skills ?? [],
+    experienceYears: worker.experienceYears,
+    location: {
+      ...(worker.location?.area && { area: worker.location.area }),
+      ...(worker.location?.city && { city: worker.location.city }),
+    },
+    match: { score: match.score, reasons: match.reasons },
+  };
+}
+
+function paginateMatches(matches, { page, limit }, toResult) {
+  const total = matches.length;
+  const offset = (page - 1) * limit;
+  return {
+    data: matches.slice(offset, offset + limit).map(toResult),
+    meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+  };
+}
+
+function scoreAndSortMatches(records, getProfile, getRequirement, compareTies) {
+  return records
+    .map((record) => ({
+      record,
+      match: scoreWorkerForJob(getProfile(record), getRequirement(record)),
+    }))
+    .sort((left, right) =>
+      right.match.score - left.match.score ||
+      (compareTies
+        ? compareTies(left.record, right.record)
+        : String(left.record._id).localeCompare(String(right.record._id))),
+    );
+}
+
 export async function listMatchedJobs(user, { page, limit }) {
   if (!user?.capabilities?.includes('worker')) {
     throw createAuthError(403, 'Workers only');
@@ -54,6 +99,9 @@ export async function listMatchedJobs(user, { page, limit }) {
   if (!worker) throw createAuthError(404, 'Worker profile not found');
   if (worker.profileStatus !== 'active') {
     throw createAuthError(403, 'An active worker profile is required for matching');
+  }
+  if (typeof worker.occupation !== 'string' || !worker.occupation.trim()) {
+    throw createAuthError(409, 'Worker occupation is required for matching');
   }
 
   const requirements = await Requirement.find({
@@ -66,24 +114,54 @@ export async function listMatchedJobs(user, { page, limit }) {
     .select(matchableRequirementFields)
     .lean();
 
-  const matches = requirements
-    .filter(isAvailable)
-    .map((requirement) => ({
-      requirement,
-      match: scoreWorkerForJob(worker, requirement),
-    }))
-    .sort((left, right) =>
-      right.match.score - left.match.score ||
-      new Date(right.requirement.createdAt ?? 0) - new Date(left.requirement.createdAt ?? 0) ||
-      String(left.requirement._id).localeCompare(String(right.requirement._id)),
-    );
+  const matches = scoreAndSortMatches(
+    requirements.filter(isAvailable),
+    () => worker,
+    (requirement) => requirement,
+    (left, right) =>
+      new Date(right.createdAt ?? 0) - new Date(left.createdAt ?? 0) ||
+      String(left._id).localeCompare(String(right._id)),
+  );
 
-  const total = matches.length;
-  const offset = (page - 1) * limit;
-  return {
-    data: matches.slice(offset, offset + limit).map(({ requirement, match }) =>
-      toRecommendedJob(requirement, match),
-    ),
-    meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
-  };
+  return paginateMatches(matches, { page, limit }, ({ record, match }) =>
+    toRecommendedJob(record, match),
+  );
+}
+
+export async function listMatchedWorkers(user, jobId, { page, limit }) {
+  if (!user?.capabilities?.includes('employer')) {
+    throw createAuthError(403, 'Employers only');
+  }
+
+  const requirement = await Requirement.findById(jobId);
+  if (!requirement) throw createAuthError(404, 'Job not found');
+  if (String(requirement.employer) !== String(user._id)) {
+    throw createAuthError(403, 'Only the job owner can find matching workers');
+  }
+  if (typeof requirement.occupation !== 'string' || !requirement.occupation.trim()) {
+    throw createAuthError(409, 'Job occupation is required for matching');
+  }
+  if (!isAvailable(requirement)) {
+    throw createAuthError(409, 'Matching is available only for open jobs with vacancies');
+  }
+
+  const workers = await WorkerProfile.find({
+    profileStatus: 'active',
+    occupation: {
+      $regex: `^${escapeRegex(requirement.occupation)}$`,
+      $options: 'i',
+    },
+  })
+    .select(matchableWorkerFields)
+    .lean();
+
+  const matches = scoreAndSortMatches(
+    workers,
+    (worker) => worker,
+    () => requirement,
+  );
+
+  return paginateMatches(matches, { page, limit }, ({ record, match }) =>
+    toRecommendedWorker(record, match),
+  );
 }
