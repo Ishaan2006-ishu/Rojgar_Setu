@@ -10,6 +10,8 @@ function emptyForm(defaultTitle = '') {
     compensationAmount: '',
     compensationType: '',
     workDuration: '',
+    workingHours: '',
+    weeklyOff: '',
     startDate: '',
     endDate: '',
     terms: '',
@@ -34,6 +36,9 @@ function validateForm(form, workerId, applicationId, invitationId) {
   if (!COMPENSATION_TYPES.includes(form.compensationType)) {
     return 'Choose a compensation type.';
   }
+  if (!form.workDuration.trim()) return 'Enter the job duration.';
+  if (!form.workingHours.trim()) return 'Enter the working hours.';
+  if (!form.weeklyOff.trim()) return 'Enter the weekly off.';
   if (!form.startDate || Number.isNaN(new Date(form.startDate).getTime())) {
     return 'Choose a valid start date.';
   }
@@ -128,6 +133,8 @@ function HiringOfferDialog({
       compensationAmount: Number(form.compensationAmount),
       compensationType: form.compensationType,
       ...(form.workDuration.trim() && { workDuration: form.workDuration.trim() }),
+      workingHours: form.workingHours.trim(),
+      weeklyOff: form.weeklyOff.trim(),
       startDate: form.startDate,
       ...(form.endDate && { endDate: form.endDate }),
       ...(form.terms.trim() && { terms: form.terms.trim() }),
@@ -230,13 +237,38 @@ function HiringOfferDialog({
             </label>
 
             <label className="profile-field" htmlFor="hiring-work-duration">
-              <span>Work Duration <small>(optional)</small></span>
+              <span>Job Duration</span>
               <input
                 id="hiring-work-duration"
                 name="workDuration"
                 value={form.workDuration}
                 onChange={handleChange}
                 placeholder="e.g. 2 weeks, 3 months"
+                required
+              />
+            </label>
+
+            <label className="profile-field" htmlFor="hiring-working-hours">
+              <span>Working Hours</span>
+              <input
+                id="hiring-working-hours"
+                name="workingHours"
+                value={form.workingHours}
+                onChange={handleChange}
+                placeholder="e.g. 9 AM - 5 PM"
+                required
+              />
+            </label>
+
+            <label className="profile-field" htmlFor="hiring-weekly-off">
+              <span>Weekly Off</span>
+              <input
+                id="hiring-weekly-off"
+                name="weeklyOff"
+                value={form.weeklyOff}
+                onChange={handleChange}
+                placeholder="e.g. Sunday"
+                required
               />
             </label>
 

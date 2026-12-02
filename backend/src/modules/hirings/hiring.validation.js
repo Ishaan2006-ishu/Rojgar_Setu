@@ -19,6 +19,8 @@ const CREATE_FIELDS = [
   'compensationAmount',
   'compensationType',
   'workDuration',
+  'workingHours',
+  'weeklyOff',
   'startDate',
   'endDate',
   'terms',
@@ -175,6 +177,17 @@ export function validateCreateHiring(req, res, next) {
   }
 
   const workDuration = readOptionalString(details, body, 'workDuration');
+  const workingHours = readOptionalString(details, body, 'workingHours');
+  const weeklyOff = readOptionalString(details, body, 'weeklyOff');
+  if (!workDuration) {
+    details.push({ field: 'workDuration', message: 'workDuration is required' });
+  }
+  if (!workingHours) {
+    details.push({ field: 'workingHours', message: 'workingHours is required' });
+  }
+  if (!weeklyOff) {
+    details.push({ field: 'weeklyOff', message: 'weeklyOff is required' });
+  }
   const terms = readOptionalString(details, body, 'terms');
   const startDate = readDate(details, body, 'startDate', { required: true });
   const endDate = readDate(details, body, 'endDate', { nullable: true });
@@ -196,6 +209,8 @@ export function validateCreateHiring(req, res, next) {
     compensationAmount,
     compensationType,
     ...(workDuration !== undefined && { workDuration }),
+    ...(workingHours !== undefined && { workingHours }),
+    ...(weeklyOff !== undefined && { weeklyOff }),
     startDate,
     ...(endDate !== undefined && { endDate }),
     ...(terms !== undefined && { terms }),

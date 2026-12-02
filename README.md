@@ -23,6 +23,28 @@ are removed automatically. Set `JWT_SECRET` in `backend/.env` to a unique,
 random value of at least 32 characters. The sample value in `.env.example` is
 for configuration illustration only and must not be used in production.
 
+### Hiring negotiations
+
+Creating a hiring offer records its initial terms in the negotiation history.
+Both participants can view that history with
+`GET /api/negotiations/:hiringId/history`. The recipient can counter with
+`POST /api/negotiations/:hiringId/offers`; the current offer's recipient can
+accept or reject it with
+`PATCH /api/negotiations/offers/:offerId/respond` and `{ "decision": "Accept" }`
+or `{ "decision": "Reject" }`. Each counteroffer is immutable history, and
+accepting the current offer finalizes its terms on the Hiring record.
+
+### Private conversations
+
+Authenticated participants can list chats with `GET /api/conversations`, open
+an accepted application with `POST /api/conversations/applications/:applicationId/open`,
+or open an accepted hiring with `POST /api/conversations/hirings/:hiringId/open`.
+Messages are available through `GET /api/conversations/:conversationId/messages`
+and can be sent with `POST /api/conversations/:conversationId/messages` using
+`{ "content": "..." }`. Message history supports `limit` (1–100) and a `before`
+message ID for pagination. The frontend polls for updates; no Socket.IO service
+is required.
+
 ### Worker discovery
 
 Employers can browse active worker profiles at `GET /api/discovery/workers`

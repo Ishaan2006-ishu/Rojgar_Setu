@@ -34,6 +34,10 @@ const hiringSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Invitation',
     },
+    conversationId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Conversation',
+    },
     title: { type: String, required: true, trim: true },
     compensationAmount: {
       type: Number,
@@ -49,11 +53,37 @@ const hiringSchema = new mongoose.Schema(
     startDate: { type: Date, required: true },
     endDate: { type: Date },
     terms: { type: String, trim: true },
+    workingHours: { type: String, trim: true },
+    weeklyOff: { type: String, trim: true },
     status: {
       type: String,
       enum: HIRING_STATUSES,
       default: 'Pending',
     },
+    negotiationStatus: {
+      type: String,
+      enum: ['Pending', 'Countered', 'Accepted', 'Rejected'],
+      default: 'Pending',
+    },
+    currentOfferId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'NegotiationOffer',
+    },
+    negotiationOfferIds: [{
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'NegotiationOffer',
+    }],
+    agreementFinalized: { type: Boolean, default: false },
+    finalAgreedAmount: { type: Number, min: Number.MIN_VALUE },
+    finalCompensationType: {
+      type: String,
+      enum: ['Hourly', 'Daily', 'Monthly', 'Fixed'],
+    },
+    finalWorkingHours: { type: String, trim: true },
+    finalWeeklyOff: { type: String, trim: true },
+    finalJobDuration: { type: String, trim: true },
+    finalStartDate: { type: Date },
+    finalAdditionalTerms: { type: String, trim: true },
   },
   { timestamps: true },
 );

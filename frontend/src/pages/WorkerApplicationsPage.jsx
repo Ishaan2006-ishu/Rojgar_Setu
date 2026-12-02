@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, BriefcaseBusiness } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
 import ApplicationCard from '../components/applications/ApplicationCard.jsx';
@@ -11,6 +11,7 @@ import ErrorState from '../components/common/ErrorState.jsx';
 import LoadingState from '../components/common/LoadingState.jsx';
 import { APPLICATION_STATUS, applicationsApi } from '../services/applications.js';
 import { jobsApi } from '../services/jobs.js';
+import { openApplicationConversation } from '../services/conversations.js';
 
 const PAGE_SIZE = 50;
 
@@ -60,6 +61,7 @@ function WorkerApplicationsHeader() {
 
 export default function WorkerApplicationsPage() {
   const { token, user } = useAuth();
+  const navigate = useNavigate();
   const hasWorkerAccess = user?.capabilities?.includes('worker') ?? false;
   const [applications, setApplications] = useState([]);
   const [fetchState, setFetchState] = useState(null);
@@ -74,6 +76,7 @@ export default function WorkerApplicationsPage() {
   const [detailsReloadKey, setDetailsReloadKey] = useState(0);
   const [pendingWithdrawalId, setPendingWithdrawalId] = useState(null);
   const [isWithdrawing, setIsWithdrawing] = useState(false);
+  const [chatOpeningId, setChatOpeningId] = useState(null);
   const requestKey = `${token ?? ''}:${page}:${statusFilter}:${reloadKey}`;
 
   useEffect(() => {
@@ -214,6 +217,21 @@ export default function WorkerApplicationsPage() {
     setReloadKey((key) => key + 1);
   }
 
+  async function openChat(application) {
+    const id = applicationId(application);
+    if (!id || chatOpeningId) return;
+    setChatOpeningId(id);
+    setActionError('');
+    try {
+      const conversation = await openApplicationConversation(token, id);
+      navigate(`/chats/${conversation._id}`);
+    } catch (requestError) {
+      setActionError(getApiErrorMessage(requestError));
+    } finally {
+      setChatOpeningId(null);
+    }
+  }
+
   if (!hasWorkerAccess) {
     return (
       <main className="dashboard-page">
@@ -300,9 +318,13 @@ export default function WorkerApplicationsPage() {
                 key={applicationId(application)}
                 application={application}
                 role="worker"
-                isLoading={isWithdrawing}
+                isLoading={
+                  isWithdrawing
+                  || String(chatOpeningId) === String(applicationId(application))
+                }
                 onViewDetails={(item) => setSelectedApplicationId(applicationId(item))}
                 onWithdraw={requestWithdrawal}
+                onOpenChat={openChat}
               />
             ))}
           </div>

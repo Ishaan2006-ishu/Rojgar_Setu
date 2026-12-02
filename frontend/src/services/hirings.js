@@ -86,3 +86,29 @@ export async function updateHiringStatus(token, id, status) {
   );
   return response.data.data;
 }
+
+export async function getNegotiationHistory(token, hiringId) {
+  const response = await api.get(
+    `/negotiations/${encodeURIComponent(hiringId)}/history`,
+    withBearerToken(token),
+  );
+  return response.data.data;
+}
+
+export async function submitCounteroffer(token, hiringId, payload) {
+  const response = await api.post(
+    `/negotiations/${encodeURIComponent(hiringId)}/offers`,
+    payload,
+    withBearerToken(token),
+  );
+  return response.data.data;
+}
+
+export async function respondToNegotiationOffer(token, offerId, decision) {
+  const response = await api.patch(
+    `/negotiations/offers/${encodeURIComponent(offerId)}/respond`,
+    { decision },
+    withBearerToken(token),
+  );
+  return response.data.data;
+}

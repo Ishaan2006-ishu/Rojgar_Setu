@@ -155,7 +155,11 @@ export function HiringCard({
     });
   }
 
-  const canRespond = role === 'worker' && status === 'Pending' && !isTerminal;
+  const canRespond =
+    role === 'worker'
+    && status === 'Pending'
+    && !isTerminal
+    && !hiring.currentOfferId;
   const canMarkActive = role === 'employer' && status === 'Accepted';
   const canMarkCompleted = role === 'employer' && status === 'Active';
   const canCancel =
