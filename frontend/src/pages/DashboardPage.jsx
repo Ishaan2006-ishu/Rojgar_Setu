@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BriefcaseBusiness,
   LogOut,
+  MessageCircle,
   Search,
   UserRound,
 } from 'lucide-react';
@@ -68,6 +69,14 @@ export function DashboardPage() {
           </div>
         )}
         <div className="profile-entry-grid">
+          <Link className="dashboard-card profile-entry-card" to="/chats">
+            <span className="dashboard-card-icon"><MessageCircle size={21} /></span>
+            <div>
+              <h2>Private messages</h2>
+              <p>Continue conversations with employers and workers.</p>
+            </div>
+            <ArrowRight aria-hidden="true" size={18} />
+          </Link>
           <Link className="dashboard-card profile-entry-card" to="/jobs">
             <span className="dashboard-card-icon"><Search size={21} /></span>
             <div>

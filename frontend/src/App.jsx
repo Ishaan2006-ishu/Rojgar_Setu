@@ -12,6 +12,7 @@ import WorkerDetail from './pages/WorkerDetail.jsx';
 import WorkerDiscovery from './pages/WorkerDiscovery.jsx';
 import { WorkerHiringsPage } from './pages/WorkerHiringsPage.jsx';
 import WorkerInvitationsPage from './pages/WorkerInvitationsPage.jsx';
+import PrivateChatsPage from './pages/PrivateChatsPage.jsx';
 import {
   EmployerJobsPage,
   JobDetailsPage,
@@ -31,6 +32,8 @@ function App() {
           </Route>
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/chats" element={<PrivateChatsPage />} />
+            <Route path="/chats/:conversationId" element={<PrivateChatsPage />} />
             <Route path="/profiles/worker" element={<ProfilePage kind="worker" />} />
             <Route path="/profiles/employer" element={<ProfilePage kind="employer" />} />
             <Route path="/discovery" element={<WorkerDiscovery />} />
