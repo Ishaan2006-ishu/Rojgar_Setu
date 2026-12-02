@@ -5,6 +5,7 @@ import { formatCompensation } from '../../services/hirings.js';
 import { openHiringConversation } from '../../services/conversations.js';
 import { HiringStatusBadge } from '../status/HiringStatusBadge.jsx';
 import { HiringNegotiation } from './HiringNegotiation.jsx';
+import { HiringPaymentSection } from './HiringPaymentSection.jsx';
 
 function counterpartFor(hiring, role) {
   if (role === 'employer') {
@@ -170,6 +171,15 @@ export function HiringDetailsModal({ isOpen, hiring, role, token, onUpdated, onC
             <Detail label="Last updated">{formatDate(hiring.updatedAt, true)}</Detail>
           </dl>
         </section>
+
+        {hiring.agreementFinalized && (
+          <HiringPaymentSection
+            key={hiring._id ?? hiring.id}
+            hiring={hiring}
+            role={role}
+            token={token}
+          />
+        )}
 
         <HiringNegotiation
           hiring={hiring}
