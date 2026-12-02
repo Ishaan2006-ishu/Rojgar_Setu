@@ -10,6 +10,7 @@ import healthRoutes from './modules/health/health.routes.js';
 import requirementRoutes from './modules/requirements/requirement.routes.js';
 import workerRoutes from './modules/workers/worker.routes.js';
 import invitationRoutes from './modules/invitations/invitation.routes.js';
+import hiringRoutes from './modules/hirings/hiring.routes.js';
 
 
 import discoveryRoutes from './modules/discovery/discovery.routes.js';
@@ -28,6 +29,7 @@ app.use('/api/requirements', requirementApplicationRoutes);
 app.use('/api/requirements', requirementRoutes);
 app.use('/api/applications', applicationRoutes);
 app.use('/api/invitations', invitationRoutes);
+app.use('/api/hirings', hiringRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
