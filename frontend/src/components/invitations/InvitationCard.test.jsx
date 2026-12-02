@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import InvitationCard from './InvitationCard.jsx';
 
@@ -71,7 +72,10 @@ describe('InvitationCard', () => {
       onAccept: vi.fn(),
       onReject: vi.fn(),
     };
-    const { rerender } = render(<InvitationCard {...props} isProcessing />);
+    const { rerender } = render(
+      <InvitationCard {...props} isProcessing />,
+      { wrapper: MemoryRouter },
+    );
 
     expect(screen.getByRole('button', { name: 'Accept' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled();

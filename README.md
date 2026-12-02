@@ -64,11 +64,26 @@ Job discovery responses omit the employer reference and account details, full
 street addresses, and precise coordinates. They include only the work area and
 city for location.
 
+### Private chat
+
+Authenticated employers and workers can create a conversation from an accepted
+application, accepted invitation, or pending/accepted/active hiring offer with
+`POST /api/chat/conversations` using `{ "contextType": "...", "contextId": "..." }`.
+Only the two participants can access it. Conversations are unique per employer,
+worker, and job. Use `GET /api/chat/conversations` to list conversations and
+`GET /api/chat/conversations/:conversationId/messages` to load recent history.
+
+Socket.IO authenticates with the same JWT through `auth: { token }`. Emit
+`conversation:join` with `{ conversationId }` before `message:send` with
+`{ conversationId, content }`; successful sends are persisted and broadcast as
+`message:new`. The client reconnects automatically and reloads message history
+after joining again.
+
 ## Frontend
 
 Start the backend, then run `npm install` and `npm run dev` from `frontend/`.
-The Vite development server proxies `/api` requests to `http://localhost:5000`;
-set `VITE_API_BASE_URL` when the API is hosted elsewhere. The registration
+The Vite development server proxies `/api` requests and `/socket.io` connections
+to `http://localhost:5000`; set `VITE_API_BASE_URL` when the API is hosted elsewhere. The registration
 screen follows the backend contract and accepts an email address (not a phone
 number), password, name, and worker/employer capabilities. The login page
 stores its bearer token in the current tab's session storage; protected pages

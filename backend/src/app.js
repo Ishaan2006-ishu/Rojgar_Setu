@@ -15,6 +15,7 @@ import hiringRoutes from './modules/hirings/hiring.routes.js';
 
 import discoveryRoutes from './modules/discovery/discovery.routes.js';
 import matchingRoutes from './modules/matching/matching.routes.js';
+import chatRoutes from './modules/chat/chat.routes.js';
 const app = express();
 
 app.use(cors());
@@ -32,6 +33,7 @@ app.use('/api/requirements', requirementRoutes);
 app.use('/api/applications', applicationRoutes);
 app.use('/api/invitations', invitationRoutes);
 app.use('/api/hirings', hiringRoutes);
+app.use('/api/chat', chatRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
