@@ -3,6 +3,7 @@ import {
   INVITATION_DECISIONS,
   INVITATION_MESSAGE_MAX,
   INVITATION_PAGINATION,
+  INVITATION_STATUSES,
 } from './invitation.constants.js';
 import { validationError } from './invitation.errors.js';
 
@@ -76,7 +77,7 @@ export function validateInvitationResponse(req, res, next) {
 }
 
 export function validateInvitationPagination(req, res, next) {
-  const { page, limit } = req.query ?? {};
+  const { page, limit, status } = req.query ?? {};
   const details = [];
   const readPositiveInt = (value, field, fallback) => {
     if (value === undefined) return fallback;
@@ -89,11 +90,18 @@ export function validateInvitationPagination(req, res, next) {
 
   const parsedPage = readPositiveInt(page, 'page', INVITATION_PAGINATION.DEFAULT_PAGE);
   const parsedLimit = readPositiveInt(limit, 'limit', INVITATION_PAGINATION.DEFAULT_LIMIT);
+  if (status !== undefined && !INVITATION_STATUSES.includes(status)) {
+    details.push({
+      field: 'status',
+      message: `status must be one of: ${INVITATION_STATUSES.join(', ')}`,
+    });
+  }
   if (details.length) throw validationError(details);
 
   req.validatedQuery = {
     page: parsedPage,
     limit: Math.min(parsedLimit, INVITATION_PAGINATION.MAX_LIMIT),
+    ...(status && { status }),
   };
   next();
 }

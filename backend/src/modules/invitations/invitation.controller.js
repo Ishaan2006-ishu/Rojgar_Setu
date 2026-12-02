@@ -17,6 +17,14 @@ export async function listReceivedInvitations(req, res) {
   res.json({ success: true, data: items, meta });
 }
 
+export async function listSentInvitations(req, res) {
+  const { items, meta } = await invitationService.listSentInvitations(
+    req.user,
+    req.validatedQuery,
+  );
+  res.json({ success: true, data: items, meta });
+}
+
 export async function respondToInvitation(req, res) {
   const invitation = await invitationService.respondToInvitation(
     req.user,

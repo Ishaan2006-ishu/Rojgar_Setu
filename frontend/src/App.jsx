@@ -1,11 +1,17 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './auth/AuthContext.jsx';
-import { ProtectedRoute, PublicRoute } from './auth/RouteGuards.jsx';
+import { CapabilityRoute, ProtectedRoute, PublicRoute } from './auth/RouteGuards.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
 import { LoginPage, RegisterPage } from './pages/AuthPages.jsx';
 import { ProfilePage } from './pages/ProfilePage.jsx';
+import { EmployerApplicationsPage } from './pages/EmployerApplicationsPage.jsx';
+import { EmployerHiringsPage } from './pages/EmployerHiringsPage.jsx';
+import { EmployerInvitationsPage } from './pages/EmployerInvitationsPage.jsx';
+import { WorkerApplicationsPage } from './pages/WorkerApplicationsPage.jsx';
 import WorkerDetail from './pages/WorkerDetail.jsx';
 import WorkerDiscovery from './pages/WorkerDiscovery.jsx';
+import { WorkerHiringsPage } from './pages/WorkerHiringsPage.jsx';
+import { WorkerInvitationsPage } from './pages/WorkerInvitationsPage.jsx';
 import {
   EmployerJobsPage,
   JobDetailsPage,
@@ -33,6 +39,17 @@ function App() {
             <Route path="/jobs/new" element={<JobPostingPage />} />
             <Route path="/jobs/:id" element={<JobDetailsPage />} />
             <Route path="/employer/jobs" element={<EmployerJobsPage />} />
+            <Route element={<CapabilityRoute capability="employer" />}>
+              <Route path="/employer/applications" element={<EmployerApplicationsPage />} />
+              <Route path="/employer/invitations" element={<EmployerInvitationsPage />} />
+              <Route path="/employer/hirings" element={<EmployerHiringsPage />} />
+            </Route>
+            <Route element={<CapabilityRoute capability="worker" />}>
+              <Route path="/applications" element={<WorkerApplicationsPage />} />
+              <Route path="/invitations" element={<WorkerInvitationsPage />} />
+              <Route path="/hirings" element={<WorkerHiringsPage />} />
+              <Route path="/worker/hirings" element={<WorkerHiringsPage />} />
+            </Route>
           </Route>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
