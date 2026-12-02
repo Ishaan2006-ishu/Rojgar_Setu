@@ -150,6 +150,18 @@ test('worker job matching authenticates, ranks available jobs, and paginates', a
       headers: { authorization: `Bearer ${workerToken}` },
     });
     assert.equal(response.status, 404);
+
+    WorkerProfile.findOne = async () => ({ ...workerProfile, profileStatus: 'paused' });
+    response = await fetch(`${baseUrl}/api/matching/jobs`, {
+      headers: { authorization: `Bearer ${workerToken}` },
+    });
+    assert.equal(response.status, 403);
+
+    WorkerProfile.findOne = async () => ({ ...workerProfile, occupation: '' });
+    response = await fetch(`${baseUrl}/api/matching/jobs`, {
+      headers: { authorization: `Bearer ${workerToken}` },
+    });
+    assert.equal(response.status, 409);
   } finally {
     User.findById = originals.userFindById;
     Session.create = originals.sessionCreate;
@@ -309,6 +321,23 @@ test('employer worker matching checks ownership and returns ranked private-safe 
     assert.equal(workerFilter.profileStatus, 'active');
     assert.match(selectedFields, /experienceYears/);
     assert.match(selectedFields, /location\.coordinates/);
+
+    response = await fetch(`${baseUrl}${path}?page=2&limit=1`, {
+      headers: { authorization: `Bearer ${employerToken}` },
+    });
+    assert.equal(response.status, 200);
+    const secondPage = await response.json();
+    assert.equal(secondPage.data[0]._id, String(workers[1]._id));
+    assert.equal(secondPage.data[0].match.score, 63);
+
+    response = await fetch(`${baseUrl}${path}?page=1.5`, {
+      headers: { authorization: `Bearer ${employerToken}` },
+    });
+    assert.equal(response.status, 400);
+    response = await fetch(`${baseUrl}${path}?unexpected=true`, {
+      headers: { authorization: `Bearer ${employerToken}` },
+    });
+    assert.equal(response.status, 400);
 
     response = await fetch(`${baseUrl}/api/matching/workers/${new mongoose.Types.ObjectId()}`, {
       headers: { authorization: `Bearer ${employerToken}` },
