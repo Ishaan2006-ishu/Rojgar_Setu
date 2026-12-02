@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getApiErrorMessage } from '../../api/auth.js';
+import { useLanguage } from '../../i18n/useLanguage.js';
 import {
   COMPENSATION_TYPES,
   formatCompensation,
@@ -14,10 +15,10 @@ function dateInputValue(value) {
   return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
 }
 
-function displayDate(value) {
+function displayDate(value, t) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
-    ? 'Not specified'
+    ? t('hirings.notSpecified', 'Not specified')
     : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
@@ -34,6 +35,7 @@ function formFromOffer(offer) {
 }
 
 export function HiringNegotiation({ hiring, role, token, onUpdated }) {
+  const { t } = useLanguage();
   const [history, setHistory] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -130,42 +132,48 @@ export function HiringNegotiation({ hiring, role, token, onUpdated }) {
 
   return (
     <section className="mt-4 rounded-xl border border-[#e5ece7] p-4 sm:p-5">
-      <h3 className="m-0 text-sm font-bold text-[#244238]">Negotiation history</h3>
-      {isLoading && <p className="mt-3 text-sm text-[#71817a]" role="status">Loading offers…</p>}
+      <h3 className="m-0 text-sm font-bold text-[#244238]">{t('hirings.negotiationHistory', 'Negotiation history')}</h3>
+      {isLoading && <p className="mt-3 text-sm text-[#71817a]" role="status">{t('hirings.loadingOffers', 'Loading offers…')}</p>}
       {loadError && (
         <div className="mt-3 text-sm text-[#9b3434]" role="alert">
           <p>{loadError}</p>
           <button type="button" className="profile-secondary-button" onClick={loadHistory}>
-            Retry
+            {t('hirings.retry', 'Retry')}
           </button>
         </div>
       )}
       {!isLoading && !loadError && offers.length === 0 && (
-        <p className="mt-3 text-sm text-[#71817a]">No negotiation offers are available.</p>
+        <p className="mt-3 text-sm text-[#71817a]">{t('hirings.noNegotiationOffers', 'No negotiation offers are available.')}</p>
       )}
       <ol className="mt-4 space-y-3">
         {offers.map((offer, index) => (
           <li key={offer._id} className="rounded-lg border border-[#e5ece7] bg-[#fbfdfb] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="m-0 text-sm font-bold text-[#244238]">
-                {offer.proposedBy?.name ?? (offer.proposedByRole === 'employer' ? 'Employer' : 'Worker')}
-                {index === 0 ? ' · Initial offer' : ' · Counteroffer'}
+                {offer.proposedBy?.name ?? (offer.proposedByRole === 'employer'
+                  ? t('hirings.employer', 'Employer')
+                  : t('hirings.worker', 'Worker'))}
+                {index === 0
+                  ? ` · ${t('hirings.initialOffer', 'Initial offer')}`
+                  : ` · ${t('hirings.counteroffer', 'Counteroffer')}`}
               </p>
               <span className="rounded-full bg-[#eef4ef] px-2.5 py-1 text-xs font-semibold text-[#52665a]">
-                {offer.status}
+                {t(`status.${String(offer.status ?? '').toLowerCase()}`, offer.status)}
               </span>
             </div>
             <p className="mt-2 text-sm font-semibold text-[#176345]">
               {formatCompensation(offer.compensationAmount, offer.compensationType)}
             </p>
             <dl className="mt-3 grid grid-cols-1 gap-2 text-sm text-[#53675d] sm:grid-cols-2">
-              <div><dt className="font-semibold">Working hours</dt><dd>{offer.workingHours || 'Not specified'}</dd></div>
-              <div><dt className="font-semibold">Weekly off</dt><dd>{offer.weeklyOff || 'Not specified'}</dd></div>
-              <div><dt className="font-semibold">Job duration</dt><dd>{offer.jobDuration || 'Not specified'}</dd></div>
-              <div><dt className="font-semibold">Start date</dt><dd>{new Date(offer.startDate).toLocaleDateString()}</dd></div>
-              <div className="sm:col-span-2"><dt className="font-semibold">Additional terms</dt><dd>{offer.additionalTerms || 'None'}</dd></div>
+              <div><dt className="font-semibold">{t('hirings.workingHours', 'Working hours')}</dt><dd>{offer.workingHours || t('hirings.notSpecified', 'Not specified')}</dd></div>
+              <div><dt className="font-semibold">{t('hirings.weeklyOff', 'Weekly off')}</dt><dd>{offer.weeklyOff || t('hirings.notSpecified', 'Not specified')}</dd></div>
+              <div><dt className="font-semibold">{t('hirings.jobDuration', 'Job duration')}</dt><dd>{offer.jobDuration || t('hirings.notSpecified', 'Not specified')}</dd></div>
+              <div><dt className="font-semibold">{t('hirings.startDate', 'Start date')}</dt><dd>{new Date(offer.startDate).toLocaleDateString()}</dd></div>
+              <div className="sm:col-span-2"><dt className="font-semibold">{t('hirings.additionalTermsLabel', 'Additional terms')}</dt><dd>{offer.additionalTerms || t('common.none', 'None')}</dd></div>
             </dl>
-            <p className="mb-0 mt-3 text-xs text-[#71817a]">Proposed {displayDate(offer.createdAt)}</p>
+            <p className="mb-0 mt-3 text-xs text-[#71817a]">
+              {t('hirings.proposed', 'Proposed')} {displayDate(offer.createdAt, t)}
+            </p>
           </li>
         ))}
       </ol>
@@ -178,7 +186,7 @@ export function HiringNegotiation({ hiring, role, token, onUpdated }) {
               disabled={isSubmitting}
               onClick={() => processDecision('Accept')}
             >
-              Accept latest offer
+              {t('hirings.acceptLatest', 'Accept latest offer')}
             </button>
             <button
               type="button"
@@ -186,13 +194,13 @@ export function HiringNegotiation({ hiring, role, token, onUpdated }) {
               disabled={isSubmitting}
               onClick={() => processDecision('Reject')}
             >
-              Reject latest offer
+              {t('hirings.rejectLatest', 'Reject latest offer')}
             </button>
           </div>
           <form className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={submit}>
-            <h4 className="m-0 text-sm font-bold text-[#244238] sm:col-span-2">Send a counteroffer</h4>
+            <h4 className="m-0 text-sm font-bold text-[#244238] sm:col-span-2">{t('hirings.sendCounteroffer', 'Send a counteroffer')}</h4>
             <label className="profile-field">
-              Compensation amount
+              {t('hirings.negotiationCompensation', 'Compensation amount')}
               <input
                 name="compensationAmount"
                 type="number"
@@ -204,42 +212,42 @@ export function HiringNegotiation({ hiring, role, token, onUpdated }) {
               />
             </label>
             <label className="profile-field">
-              Compensation type
+              {t('hirings.compensationType', 'Compensation type')}
               <select name="compensationType" value={form.compensationType} onChange={updateField} required>
-                <option value="">Choose type</option>
+                <option value="">{t('hirings.selectType', 'Choose type')}</option>
                 {COMPENSATION_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
               </select>
             </label>
             <label className="profile-field">
-              Working hours
+              {t('hirings.workingHours', 'Working hours')}
               <input name="workingHours" value={form.workingHours} onChange={updateField} required />
             </label>
             <label className="profile-field">
-              Weekly off
+              {t('hirings.weeklyOff', 'Weekly off')}
               <input name="weeklyOff" value={form.weeklyOff} onChange={updateField} required />
             </label>
             <label className="profile-field">
-              Job duration
+              {t('hirings.jobDuration', 'Job duration')}
               <input name="jobDuration" value={form.jobDuration} onChange={updateField} required />
             </label>
             <label className="profile-field">
-              Start date
+              {t('hirings.startDate', 'Start date')}
               <input name="startDate" type="date" value={form.startDate} onChange={updateField} required />
             </label>
             <label className="profile-field sm:col-span-2">
-              Additional terms
+              {t('hirings.additionalTermsLabel', 'Additional terms')}
               <textarea name="additionalTerms" value={form.additionalTerms} onChange={updateField} rows="2" />
             </label>
             {actionError && <p className="m-0 text-sm text-[#9b3434] sm:col-span-2" role="alert">{actionError}</p>}
             <button type="submit" className="submit-button sm:col-span-2" disabled={isSubmitting}>
-              {isSubmitting ? 'Sending…' : 'Submit counteroffer'}
+              {isSubmitting ? t('hirings.sending', 'Sending…') : t('hirings.submitCounteroffer', 'Submit counteroffer')}
             </button>
           </form>
         </div>
       )}
       {history?.agreementFinalized && (
         <p className="mt-4 rounded-lg bg-[#eaf6ed] p-3 text-sm font-semibold text-[#176345]">
-          Final agreement: {formatCompensation(history.finalAgreedAmount, history.finalCompensationType)}
+          {t('hirings.finalAgreement', 'Final agreement')}: {formatCompensation(history.finalAgreedAmount, history.finalCompensationType)}
         </p>
       )}
     </section>

@@ -3,16 +3,17 @@ import { MessageCircle, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { formatCompensation } from '../../services/hirings.js';
 import { openHiringConversation } from '../../services/conversations.js';
+import { useLanguage } from '../../i18n/useLanguage.js';
 import { HiringStatusBadge } from '../status/HiringStatusBadge.jsx';
 import { HiringNegotiation } from './HiringNegotiation.jsx';
 import { HiringPaymentSection } from './HiringPaymentSection.jsx';
 
-function counterpartFor(hiring, role) {
+function counterpartFor(hiring, role, t) {
   if (role === 'employer') {
     const worker = hiring.workerId;
     return {
-      label: 'Worker',
-      name: worker?.userId?.name ?? worker?.displayName ?? worker?.name ?? 'Worker',
+      label: t('hirings.worker', 'Worker'),
+      name: worker?.userId?.name ?? worker?.displayName ?? worker?.name ?? t('hirings.worker', 'Worker'),
       occupation: worker?.occupation,
       experience: worker?.experienceYears,
       location: [worker?.location?.area, worker?.location?.city].filter(Boolean).join(', '),
@@ -22,21 +23,21 @@ function counterpartFor(hiring, role) {
 
   const employer = hiring.employerId;
   return {
-    label: 'Employer',
+    label: t('hirings.employer', 'Employer'),
     name: employer?.displayName
       ?? employer?.companyName
       ?? employer?.name
-      ?? 'Employer',
+      ?? t('hirings.employer', 'Employer'),
     occupation: employer?.businessCategory,
     experience: undefined,
     location: [employer?.location?.area, employer?.location?.city].filter(Boolean).join(', '),
   };
 }
 
-function formatDate(value, includeTime = false) {
-  if (!value) return 'Not specified';
+function formatDate(value, t, includeTime = false) {
+  if (!value) return t('hirings.notSpecified', 'Not specified');
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Not specified';
+  if (Number.isNaN(date.getTime())) return t('hirings.notSpecified', 'Not specified');
   return new Intl.DateTimeFormat(
     undefined,
     includeTime
@@ -55,6 +56,7 @@ function Detail({ label, children }) {
 }
 
 export function HiringDetailsModal({ isOpen, hiring, role, token, onUpdated, onClose }) {
+  const { t } = useLanguage();
   const titleId = useId();
   const navigate = useNavigate();
   const [chatError, setChatError] = useState('');
@@ -71,7 +73,7 @@ export function HiringDetailsModal({ isOpen, hiring, role, token, onUpdated, onC
 
   if (!isOpen || !hiring) return null;
 
-  const counterpart = counterpartFor(hiring, role);
+  const counterpart = counterpartFor(hiring, role, t);
   const canChat = ['Accepted', 'Active', 'Completed', 'Cancelled'].includes(hiring.status);
 
   async function openChat() {
@@ -81,7 +83,7 @@ export function HiringDetailsModal({ isOpen, hiring, role, token, onUpdated, onC
       const conversation = await openHiringConversation(token, hiring._id ?? hiring.id);
       navigate(`/chats/${conversation._id}`);
     } catch (error) {
-      setChatError(error.response?.data?.error?.message ?? 'Could not open this conversation.');
+      setChatError(error.response?.data?.error?.message ?? t('hirings.couldNotOpenChat', 'Could not open this conversation.'));
     } finally {
       setIsOpeningChat(false);
     }
@@ -102,14 +104,14 @@ export function HiringDetailsModal({ isOpen, hiring, role, token, onUpdated, onC
       >
         <header className="flex items-start justify-between gap-4">
           <div>
-            <p className="form-eyebrow">Hiring agreement</p>
+            <p className="form-eyebrow">{t('hirings.agreementTitle', 'Hiring agreement')}</p>
             <h2 id={titleId} className="m-0 text-xl font-bold tracking-tight text-[#18372e] sm:text-2xl">
-              {hiring.title || 'Hiring agreement'}
+              {hiring.title || t('hirings.agreementTitle', 'Hiring agreement')}
             </h2>
           </div>
           <button
             type="button"
-            aria-label="Close hiring details"
+            aria-label={t('hirings.closeDetails', 'Close hiring details')}
             className="profile-secondary-button !w-10 !min-w-10 !px-0"
             onClick={onClose}
           >
@@ -125,50 +127,56 @@ export function HiringDetailsModal({ isOpen, hiring, role, token, onUpdated, onC
         </div>
 
         <section className="mt-6 rounded-xl border border-[#e5ece7] p-4 sm:p-5">
-          <h3 className="m-0 text-sm font-bold text-[#244238]">{counterpart.label} details</h3>
+          <h3 className="m-0 text-sm font-bold text-[#244238]">
+            {t('hirings.counterpartDetails', '{{role}} details').replace('{{role}}', counterpart.label)}
+          </h3>
           <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Detail label="Name">{counterpart.name}</Detail>
+          <Detail label={t('applications.name', 'Name')}>{counterpart.name}</Detail>
             {counterpart.occupation && (
-              <Detail label={role === 'employer' ? 'Occupation' : 'Business category'}>
+            <Detail label={role === 'employer'
+              ? t('hirings.occupation', 'Occupation')
+              : t('hirings.businessCategory', 'Business category')}>
                 {counterpart.occupation}
               </Detail>
             )}
             {counterpart.experience !== undefined && (
-              <Detail label="Experience">{counterpart.experience} years</Detail>
+            <Detail label={t('hirings.experience', 'Experience')}>
+              {counterpart.experience} {t('common.years', 'years')}
+            </Detail>
             )}
-            {counterpart.location && <Detail label="Location">{counterpart.location}</Detail>}
-            {counterpart.skills?.length > 0 && (
-              <Detail label="Skills">{counterpart.skills.join(', ')}</Detail>
+          {counterpart.location && <Detail label={t('hirings.location', 'Location')}>{counterpart.location}</Detail>}
+          {counterpart.skills?.length > 0 && (
+            <Detail label={t('hirings.skills', 'Skills')}>{counterpart.skills.join(', ')}</Detail>
             )}
           </dl>
         </section>
 
         <section className="mt-4 rounded-xl border border-[#e5ece7] p-4 sm:p-5">
-          <h3 className="m-0 text-sm font-bold text-[#244238]">Agreement details</h3>
+          <h3 className="m-0 text-sm font-bold text-[#244238]">{t('hirings.agreementDetails', 'Agreement details')}</h3>
           <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Detail label="Compensation">
+            <Detail label={t('jobs.compensation', 'Compensation')}>
               {formatCompensation(hiring.compensationAmount, hiring.compensationType)}
             </Detail>
-            <Detail label="Work duration">{hiring.workDuration || 'Not specified'}</Detail>
-            <Detail label="Working hours">{hiring.workingHours || 'Not specified'}</Detail>
-            <Detail label="Weekly off">{hiring.weeklyOff || 'Not specified'}</Detail>
-            <Detail label="Start date">{formatDate(hiring.startDate)}</Detail>
-            <Detail label="End date">{formatDate(hiring.endDate)}</Detail>
+            <Detail label={t('hirings.workDuration', 'Work duration')}>{hiring.workDuration || t('hirings.notSpecified', 'Not specified')}</Detail>
+            <Detail label={t('hirings.workingHours', 'Working hours')}>{hiring.workingHours || t('hirings.notSpecified', 'Not specified')}</Detail>
+            <Detail label={t('hirings.weeklyOff', 'Weekly off')}>{hiring.weeklyOff || t('hirings.notSpecified', 'Not specified')}</Detail>
+            <Detail label={t('hirings.startDate', 'Start date')}>{formatDate(hiring.startDate, t)}</Detail>
+            <Detail label={t('hirings.endDate', 'End date')}>{formatDate(hiring.endDate, t)}</Detail>
             <div className="sm:col-span-2">
-              <Detail label="Agreed terms">{hiring.terms || 'No additional terms'}</Detail>
+              <Detail label={t('hirings.agreedTerms', 'Agreed terms')}>{hiring.terms || t('hirings.noAdditionalTerms', 'No additional terms')}</Detail>
             </div>
             {hiring.agreementFinalized && (
               <div className="sm:col-span-2">
-                <Detail label="Final agreement">
-                  Finalized · {formatCompensation(
+                <Detail label={t('hirings.finalAgreement', 'Final agreement')}>
+                  {t('hirings.finalized', 'Finalized')} · {formatCompensation(
                     hiring.finalAgreedAmount,
                     hiring.finalCompensationType,
                   )}
                 </Detail>
               </div>
             )}
-            <Detail label="Created">{formatDate(hiring.createdAt, true)}</Detail>
-            <Detail label="Last updated">{formatDate(hiring.updatedAt, true)}</Detail>
+            <Detail label={t('hirings.created', 'Created')}>{formatDate(hiring.createdAt, t, true)}</Detail>
+            <Detail label={t('hirings.lastUpdated', 'Last updated')}>{formatDate(hiring.updatedAt, t, true)}</Detail>
           </dl>
         </section>
 
@@ -198,14 +206,16 @@ export function HiringDetailsModal({ isOpen, hiring, role, token, onUpdated, onC
               disabled={isOpeningChat}
             >
               <MessageCircle size={16} aria-hidden="true" />
-              {isOpeningChat ? 'Opening chat…' : 'Open private chat'}
+              {isOpeningChat
+                ? t('hirings.openingChat', 'Opening chat…')
+                : t('hirings.chat', 'Open private chat')}
             </button>
           </div>
         )}
 
         <div className="mt-6 flex justify-end">
           <button className="profile-secondary-button" type="button" onClick={onClose}>
-            Close
+            {t('common.close', 'Close')}
           </button>
         </div>
       </section>

@@ -6,6 +6,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { APPLICATION_STATUS } from '../../services/applications.js';
+import { useLanguage } from '../../i18n/useLanguage.js';
 import ApplicationStatusBadge from '../status/ApplicationStatusBadge.jsx';
 
 function isRecord(value) {
@@ -26,11 +27,11 @@ function nameOf(profile) {
     ?? '';
 }
 
-function formatDate(value) {
-  if (!value) return 'Date unavailable';
+function formatDate(value, t) {
+  if (!value) return t('states.dateUnavailable', 'Date unavailable');
   const date = new Date(value);
   return Number.isNaN(date.getTime())
-    ? 'Date unavailable'
+    ? t('states.dateUnavailable', 'Date unavailable')
     : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date);
 }
 
@@ -72,19 +73,23 @@ export default function ApplicationCard({
   onInitiateHiring,
   hasHiring = false,
 }) {
+  const { t } = useLanguage();
   const requirement = isRecord(application?.requirement)
     ? application.requirement
     : requirementProp;
   const worker = isRecord(application?.worker) ? application.worker : workerProp;
   const employer = employerProp ?? requirement?.employer ?? application?.employer;
   const isPending = application?.status === APPLICATION_STATUS.PENDING;
-  const title = requirement?.title ?? application?.requirementTitle ?? 'Requirement details unavailable';
+  const title = requirement?.title ?? application?.requirementTitle
+    ?? t('applications.detailsUnavailable', 'Requirement details unavailable');
   const occupation = role === 'employer'
     ? worker?.occupation
     : requirement?.occupation ?? application?.occupation;
-  const personName = role === 'employer' ? nameOf(worker) || 'Applicant' : nameOf(employer);
+  const personName = role === 'employer' ? nameOf(worker) || t('applications.applicant', 'Applicant') : nameOf(employer);
   const personLocation = role === 'employer' ? locationOf(worker?.location) : locationOf(employer?.location);
-  const personLabel = role === 'employer' ? 'Applicant' : 'Employer';
+  const personLabel = role === 'employer'
+    ? t('applications.applicant', 'Applicant')
+    : t('applications.employer', 'Employer');
   const experienceYears = worker?.experienceYears;
 
   return (
@@ -93,7 +98,9 @@ export default function ApplicationCard({
         <div className="min-w-0">
           <p className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#458568]">
             <BriefcaseBusiness aria-hidden="true" className="h-4 w-4" />
-            {role === 'employer' ? 'Application received' : 'Application submitted'}
+            {role === 'employer'
+              ? t('applications.receivedLabel', 'Application received')
+              : t('applications.submitted', 'Application submitted')}
           </p>
           <h2 className="m-0 text-lg font-semibold tracking-tight text-[#18372e]">{title}</h2>
           {occupation && <p className="mb-0 mt-1 text-sm text-[#71817a]">{occupation}</p>}
@@ -109,11 +116,13 @@ export default function ApplicationCard({
           <div className="min-w-0">
             <dt className="text-xs font-medium text-[#71817a]">{personLabel}</dt>
             <dd className="m-0 truncate font-semibold text-[#365248]">
-              {personName || (role === 'worker' ? 'Employer details unavailable' : 'Applicant')}
+              {personName || (role === 'worker'
+                ? t('applications.employerDetailsUnavailable', 'Employer details unavailable')
+                : t('applications.applicant', 'Applicant'))}
             </dd>
             {role === 'employer' && Number.isFinite(experienceYears) && (
               <dd className="m-0 mt-0.5 text-xs text-[#71817a]">
-                {experienceYears} {experienceYears === 1 ? 'year' : 'years'} experience
+                {experienceYears} {experienceYears === 1 ? t('common.year', 'year') : t('common.years', 'years')} {t('applications.experience', 'experience')}
               </dd>
             )}
             {personLocation && <dd className="m-0 mt-0.5 text-xs text-[#71817a]">{personLocation}</dd>}
@@ -122,8 +131,8 @@ export default function ApplicationCard({
         <div className="flex items-start gap-2 text-[#53675d]">
           <CalendarDays aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#458568]" />
           <div>
-            <dt className="text-xs font-medium text-[#71817a]">Applied</dt>
-            <dd className="m-0 font-semibold text-[#365248]">{formatDate(application?.createdAt)}</dd>
+            <dt className="text-xs font-medium text-[#71817a]">{t('applications.applied', 'Applied')}</dt>
+            <dd className="m-0 font-semibold text-[#365248]">{formatDate(application?.createdAt, t)}</dd>
           </div>
         </div>
       </dl>
@@ -134,7 +143,7 @@ export default function ApplicationCard({
           disabled={isLoading || !onViewDetails}
         >
           <Eye aria-hidden="true" className="h-4 w-4" />
-          View Details
+          {t('applications.viewDetails', 'View Details')}
         </ActionButton>
         {role === 'employer' && isPending && (
           <>
@@ -143,14 +152,14 @@ export default function ApplicationCard({
               onClick={() => onAccept?.(application)}
               disabled={isLoading || !onAccept}
             >
-              Accept
+              {t('applications.acceptAction', 'Accept')}
             </ActionButton>
             <ActionButton
               variant="danger"
               onClick={() => onReject?.(application)}
               disabled={isLoading || !onReject}
             >
-              Reject
+              {t('applications.rejectAction', 'Reject')}
             </ActionButton>
           </>
         )}
@@ -160,7 +169,7 @@ export default function ApplicationCard({
             onClick={() => onWithdraw?.(application)}
             disabled={isLoading || !onWithdraw}
           >
-            Withdraw
+            {t('applications.withdrawAction', 'Withdraw')}
           </ActionButton>
         )}
         {application?.status === APPLICATION_STATUS.ACCEPTED && (
@@ -170,13 +179,13 @@ export default function ApplicationCard({
             disabled={isLoading || !onOpenChat}
           >
             <MessageCircle aria-hidden="true" className="h-4 w-4" />
-            Open private chat
+            {t('applications.openChat', 'Open private chat')}
           </ActionButton>
         )}
         {role === 'employer' && application?.status === APPLICATION_STATUS.ACCEPTED && (
           hasHiring ? (
             <p className="m-0 self-center text-sm font-semibold text-[#176345]" role="status">
-              Hiring offer already created
+              {t('applications.offerAlreadyCreated', 'Hiring offer already created')}
             </p>
           ) : (
             <ActionButton
@@ -184,7 +193,7 @@ export default function ApplicationCard({
               onClick={() => onInitiateHiring?.(application)}
               disabled={isLoading || !onInitiateHiring}
             >
-              Initiate hiring
+              {t('applications.initiateHiring', 'Initiate hiring')}
             </ActionButton>
           )
         )}

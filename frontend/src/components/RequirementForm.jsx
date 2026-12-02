@@ -1,18 +1,19 @@
 import { useState } from 'react';
 import { LoaderCircle, MapPin } from 'lucide-react';
 import { getApiErrorMessage } from '../api/auth.js';
+import { useLanguage } from '../i18n/useLanguage.js';
 
 const pricingOptions = [
-  ['fixed', 'Fixed'],
-  ['open_to_offers', 'Open to offers'],
-  ['negotiable', 'Negotiable'],
+  ['fixed', 'jobs.fixed'],
+  ['open_to_offers', 'jobs.openToOffers'],
+  ['negotiable', 'jobs.negotiable'],
 ];
 
 const workTypeOptions = [
-  ['permanent', 'Permanent'],
-  ['part_time', 'Part-time'],
-  ['on_demand', 'On-demand'],
-  ['short_term', 'Short-term'],
+  ['permanent', 'jobs.permanent'],
+  ['part_time', 'jobs.partTime'],
+  ['on_demand', 'jobs.onDemand'],
+  ['short_term', 'jobs.shortTerm'],
 ];
 
 const emptyForm = {
@@ -130,6 +131,25 @@ function validateForm(form) {
   return '';
 }
 
+const validationTranslationKeys = {
+  'Job title must be between 3 and 120 characters.': 'validation.jobTitle',
+  'Enter an occupation of no more than 80 characters.': 'validation.occupation',
+  'Description must be 2000 characters or fewer.': 'validation.descriptionLength',
+  'Enter a work area of no more than 200 characters.': 'validation.workArea',
+  'City and address must be 200 characters or fewer.': 'validation.cityAddress',
+  'Enter both longitude and latitude, or leave both blank.': 'validation.coordinates',
+  'Longitude must be between -180 and 180.': 'validation.longitude',
+  'Latitude must be between -90 and 90.': 'validation.latitude',
+  'Choose a valid work date and time.': 'validation.workDate',
+  'Work date and time must be in the future.': 'validation.workDateFuture',
+  'Duration must be between 0.5 and 720 hours.': 'validation.duration',
+  'Vacancies must be a whole number between 1 and 1000.': 'validation.vacancies',
+  'Add up to 20 skills, with no skill longer than 50 characters.': 'validation.skills',
+  'Currency must be a 3-letter ISO currency code.': 'validation.currency',
+  'Fixed pricing requires an amount greater than 0 and no more than 10,000,000.': 'validation.fixedPricing',
+  'Compensation must be between 0 and 10,000,000.': 'validation.compensationRange',
+};
+
 function backendErrorMessage(error) {
   const details = error.response?.data?.error?.details;
   if (Array.isArray(details) && details.length) {
@@ -139,6 +159,7 @@ function backendErrorMessage(error) {
 }
 
 export function RequirementForm({ requirement, onSave, onCancel }) {
+  const { t } = useLanguage();
   const [form, setForm] = useState(() => formFromRequirement(requirement));
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -151,7 +172,7 @@ export function RequirementForm({ requirement, onSave, onCancel }) {
 
   function locateWork() {
     if (!navigator.geolocation) {
-      setError('Location access is not available in this browser.');
+      setError(t('jobs.locateUnavailable', 'Location access is not available in this browser.'));
       return;
     }
     setError('');
@@ -166,7 +187,7 @@ export function RequirementForm({ requirement, onSave, onCancel }) {
         setIsLocating(false);
       },
       (locationError) => {
-        setError(locationError.message || 'Could not determine your location. Enter coordinates manually.');
+        setError(locationError.message || t('jobs.locateFailure', 'Could not determine your location. Enter coordinates manually.'));
         setIsLocating(false);
       },
       { enableHighAccuracy: false, timeout: 10000 },
@@ -178,7 +199,7 @@ export function RequirementForm({ requirement, onSave, onCancel }) {
     setError('');
     const validationMessage = validateForm(form);
     if (validationMessage) {
-      setError(validationMessage);
+      setError(t(validationTranslationKeys[validationMessage], validationMessage));
       return;
     }
 
@@ -232,113 +253,115 @@ export function RequirementForm({ requirement, onSave, onCancel }) {
       {error && <div className="form-alert" role="alert">{error}</div>}
       <div className="job-field-grid">
         <label className="profile-field job-field-wide" htmlFor="job-title">
-          <span>Job title</span>
+          <span>{t('jobs.jobTitle', 'Job title')}</span>
           <input id="job-title" name="title" value={form.title} onChange={handleChange} maxLength="120" required />
         </label>
         <label className="profile-field" htmlFor="job-occupation">
-          <span>Occupation</span>
-          <input id="job-occupation" name="occupation" value={form.occupation} onChange={handleChange} maxLength="80" required placeholder="e.g. Electrician" />
+          <span>{t('jobs.occupation', 'Occupation')}</span>
+          <input id="job-occupation" name="occupation" value={form.occupation} onChange={handleChange} maxLength="80" required placeholder={t('discovery.occupationPlaceholder', 'e.g. Electrician')} />
         </label>
         <label className="profile-field" htmlFor="job-skills">
-          <span>Required skills <small>(comma-separated)</small></span>
-          <input id="job-skills" name="requiredSkills" value={form.requiredSkills} onChange={handleChange} placeholder="e.g. Wiring, safety" />
+          <span>{t('jobs.requiredSkills', 'Required skills')} <small>({t('jobs.commaSeparated', 'comma-separated')})</small></span>
+          <input id="job-skills" name="requiredSkills" value={form.requiredSkills} onChange={handleChange} placeholder={t('jobs.skillsPlaceholder', 'e.g. Wiring, safety')} />
         </label>
         <label className="profile-field" htmlFor="job-work-type">
-          <span>Work type</span>
+          <span>{t('jobs.workType', 'Work type')}</span>
           <select id="job-work-type" name="workType" value={form.workType} onChange={handleChange} required>
-            {workTypeOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {workTypeOptions.map(([value, key]) => <option key={value} value={value}>{t(key)}</option>)}
           </select>
         </label>
         <label className="profile-field job-field-wide" htmlFor="job-description">
-          <span>Description</span>
+          <span>{t('jobs.description', 'Description')}</span>
           <textarea id="job-description" name="description" rows="4" maxLength="2000" value={form.description} onChange={handleChange} />
         </label>
       </div>
 
       <fieldset className="profile-section">
-        <legend>Work location</legend>
+        <legend>{t('jobs.workLocation', 'Work location')}</legend>
         <div className="job-field-grid">
           <label className="profile-field" htmlFor="job-area">
-            <span>Area</span>
+            <span>{t('jobs.area', 'Area')}</span>
             <input id="job-area" name="area" value={form.area} onChange={handleChange} maxLength="200" required />
           </label>
           <label className="profile-field" htmlFor="job-city">
-            <span>City <small>(optional)</small></span>
+            <span>{t('jobs.city', 'City')} <small>({t('common.optional', 'optional')})</small></span>
             <input id="job-city" name="city" value={form.city} onChange={handleChange} maxLength="200" />
           </label>
           <label className="profile-field job-field-wide" htmlFor="job-address">
-            <span>Address <small>(optional)</small></span>
+            <span>{t('jobs.address', 'Address')} <small>({t('common.optional', 'optional')})</small></span>
             <input id="job-address" name="address" value={form.address} onChange={handleChange} maxLength="200" />
           </label>
           <label className="profile-field" htmlFor="job-longitude">
-            <span>Longitude <small>(optional)</small></span>
+            <span>{t('profile.longitude', 'Longitude')} <small>({t('common.optional', 'optional')})</small></span>
             <input id="job-longitude" name="longitude" type="number" step="any" min="-180" max="180" value={form.longitude} onChange={handleChange} />
           </label>
           <label className="profile-field" htmlFor="job-latitude">
-            <span>Latitude <small>(optional)</small></span>
+            <span>{t('profile.latitude', 'Latitude')} <small>({t('common.optional', 'optional')})</small></span>
             <input id="job-latitude" name="latitude" type="number" step="any" min="-90" max="90" value={form.latitude} onChange={handleChange} />
           </label>
         </div>
         <button className="profile-secondary-button" type="button" onClick={locateWork} disabled={isLocating}>
           {isLocating ? <LoaderCircle className="job-spinner" size={16} /> : <MapPin size={16} />}
-          {isLocating ? 'Finding location…' : 'Use my location'}
+          {isLocating ? t('profile.findingLocation', 'Finding location…') : t('jobs.useMyLocation', 'Use my location')}
         </button>
       </fieldset>
 
       <fieldset className="profile-section">
-        <legend>Schedule and vacancies</legend>
+        <legend>{t('jobs.scheduleAndVacancies', 'Schedule and vacancies')}</legend>
         <div className="job-field-grid">
           <label className="profile-field" htmlFor="job-start">
-            <span>Work date and time</span>
+            <span>{t('jobs.workDateTime', 'Work date and time')}</span>
             <input id="job-start" name="startAt" type="datetime-local" value={form.startAt} onChange={handleChange} required />
           </label>
           <label className="profile-field" htmlFor="job-duration">
-            <span>Duration (hours)</span>
+            <span>{t('jobs.durationHours', 'Duration (hours)')}</span>
             <input id="job-duration" name="durationHours" type="number" step="0.5" min="0.5" max="720" value={form.durationHours} onChange={handleChange} required />
           </label>
           <label className="profile-field" htmlFor="job-vacancies">
-            <span>Total vacancies</span>
+            <span>{t('jobs.totalVacancies', 'Total vacancies')}</span>
             <input id="job-vacancies" name="vacanciesTotal" type="number" step="1" min="1" max="1000" value={form.vacanciesTotal} onChange={handleChange} required />
           </label>
         </div>
       </fieldset>
 
       <fieldset className="profile-section">
-        <legend>Compensation</legend>
+        <legend>{t('jobs.compensation', 'Compensation')}</legend>
         <div className="job-field-grid">
           <label className="profile-field" htmlFor="job-pricing-method">
-            <span>Pricing type</span>
+            <span>{t('jobs.pricingType', 'Pricing type')}</span>
             <select id="job-pricing-method" name="method" value={form.method} onChange={handleChange}>
-              {pricingOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {pricingOptions.map(([value, key]) => <option key={value} value={value}>{t(key)}</option>)}
             </select>
           </label>
           {form.method !== 'open_to_offers' && (
             <label className="profile-field" htmlFor="job-amount">
-              <span>Compensation amount {form.method === 'fixed' ? '' : <small>(optional)</small>}</span>
+              <span>{t('jobs.compensationAmount', 'Compensation amount')} {form.method === 'fixed' ? '' : <small>({t('common.optional', 'optional')})</small>}</span>
               <input id="job-amount" name="amount" type="number" step="any" min={form.method === 'fixed' ? '0.01' : '0'} max="10000000" value={form.amount} onChange={handleChange} required={form.method === 'fixed'} />
             </label>
           )}
           <label className="profile-field" htmlFor="job-currency">
-            <span>Currency</span>
+            <span>{t('profile.currency', 'Currency')}</span>
             <input id="job-currency" name="currency" value={form.currency} onChange={handleChange} maxLength="3" />
           </label>
           <label className="profile-field" htmlFor="job-unit">
-            <span>Rate unit</span>
+            <span>{t('profile.rateUnit', 'Rate unit')}</span>
             <select id="job-unit" name="unit" value={form.unit} onChange={handleChange}>
-              <option value="per_job">Per job</option>
-              <option value="per_hour">Per hour</option>
-              <option value="per_day">Per day</option>
-              <option value="per_month">Per month</option>
+              <option value="per_job">{t('profile.perJob', 'Per job')}</option>
+              <option value="per_hour">{t('profile.perHour', 'Per hour')}</option>
+              <option value="per_day">{t('profile.perDay', 'Per day')}</option>
+              <option value="per_month">{t('profile.perMonth', 'Per month')}</option>
             </select>
           </label>
         </div>
       </fieldset>
 
       <div className="profile-form-actions">
-        {onCancel && <button className="profile-secondary-button" type="button" onClick={onCancel}>Cancel</button>}
+        {onCancel && <button className="profile-secondary-button" type="button" onClick={onCancel}>{t('common.cancel', 'Cancel')}</button>}
         <button className="submit-button" type="submit" disabled={isSaving}>
           {isSaving && <LoaderCircle className="job-spinner" size={17} />}
-          {isSaving ? 'Saving…' : requirement ? 'Save changes' : 'Post job'}
+          {isSaving
+            ? t('jobs.saving', 'Saving…')
+            : requirement ? t('jobs.saveChanges', 'Save changes') : t('jobs.post', 'Post job')}
         </button>
       </div>
     </form>

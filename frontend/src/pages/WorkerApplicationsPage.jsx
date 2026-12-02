@@ -3,6 +3,7 @@ import { ArrowLeft, BriefcaseBusiness } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
+import { useLanguage } from '../i18n/useLanguage.js';
 import ApplicationCard from '../components/applications/ApplicationCard.jsx';
 import ApplicationDetailsModal from '../components/applications/ApplicationDetailsModal.jsx';
 import ConfirmationDialog from '../components/common/ConfirmationDialog.jsx';
@@ -16,11 +17,11 @@ import { openApplicationConversation } from '../services/conversations.js';
 const PAGE_SIZE = 50;
 
 const statusFilters = [
-  { value: 'all', label: 'All' },
-  { value: APPLICATION_STATUS.PENDING, label: 'Pending' },
-  { value: APPLICATION_STATUS.ACCEPTED, label: 'Accepted' },
-  { value: APPLICATION_STATUS.REJECTED, label: 'Rejected' },
-  { value: APPLICATION_STATUS.WITHDRAWN, label: 'Withdrawn' },
+  { value: 'all', key: 'common.all' },
+  { value: APPLICATION_STATUS.PENDING, key: 'status.pending' },
+  { value: APPLICATION_STATUS.ACCEPTED, key: 'status.accepted' },
+  { value: APPLICATION_STATUS.REJECTED, key: 'status.rejected' },
+  { value: APPLICATION_STATUS.WITHDRAWN, key: 'status.withdrawn' },
 ];
 
 function applicationId(application) {
@@ -42,6 +43,7 @@ function applicationTitle(application) {
 }
 
 function WorkerApplicationsHeader() {
+  const { t } = useLanguage();
   return (
     <header className="dashboard-header">
       <Link className="brand dashboard-brand" to="/dashboard">
@@ -50,16 +52,17 @@ function WorkerApplicationsHeader() {
         </span>
         <span className="brand-name">Rojgar Setu</span>
       </Link>
-      <nav className="job-nav" aria-label="Job navigation">
-        <Link to="/jobs">Browse jobs</Link>
-        <Link aria-current="page" to="/applications">My applications</Link>
-        <Link to="/dashboard">Dashboard</Link>
+      <nav className="job-nav" aria-label={t('navigation.jobNavigation', 'Job navigation')}>
+        <Link to="/jobs">{t('navigation.jobs', 'Browse jobs')}</Link>
+        <Link aria-current="page" to="/applications">{t('applications.myApplications', 'My applications')}</Link>
+        <Link to="/dashboard">{t('navigation.dashboard', 'Dashboard')}</Link>
       </nav>
     </header>
   );
 }
 
 export default function WorkerApplicationsPage() {
+  const { t } = useLanguage();
   const { token, user } = useAuth();
   const navigate = useNavigate();
   const hasWorkerAccess = user?.capabilities?.includes('worker') ?? false;
@@ -237,11 +240,11 @@ export default function WorkerApplicationsPage() {
       <main className="dashboard-page">
         <WorkerApplicationsHeader />
         <section className="profile-content job-content">
-          <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> Dashboard</Link>
+          <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> {t('navigation.dashboard', 'Dashboard')}</Link>
           <div className="job-state-card mt-6" role="alert">
-            <h1 className="m-0 text-xl font-semibold text-[#18372e]">Worker access required</h1>
-            <p>You need a worker profile to view submitted applications.</p>
-            <Link className="profile-secondary-button" to="/profiles/worker">Set up worker profile</Link>
+            <h1 className="m-0 text-xl font-semibold text-[#18372e]">{t('applications.workerAccessRequired', 'Worker access required')}</h1>
+            <p>{t('applications.workerProfileToView', 'You need a worker profile to view submitted applications.')}</p>
+            <Link className="profile-secondary-button" to="/profiles/worker">{t('applications.setUpWorker', 'Set up worker profile')}</Link>
           </div>
         </section>
       </main>
@@ -255,20 +258,20 @@ export default function WorkerApplicationsPage() {
     <main className="dashboard-page">
       <WorkerApplicationsHeader />
       <section className="profile-content job-content">
-        <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> Dashboard</Link>
+        <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> {t('navigation.dashboard', 'Dashboard')}</Link>
         <div className="job-page-title">
           <div>
-            <p className="form-eyebrow">Your activity</p>
-            <h1>My applications</h1>
-            <p className="dashboard-description">Track the applications you have submitted for open jobs.</p>
+            <p className="form-eyebrow">{t('applications.yourActivity', 'Your activity')}</p>
+            <h1>{t('applications.myApplications', 'My applications')}</h1>
+            <p className="dashboard-description">{t('applications.trackSubmitted', 'Track the applications you have submitted for open jobs.')}</p>
           </div>
           <Link className="profile-secondary-button" to="/jobs">
-            <BriefcaseBusiness size={16} /> Browse jobs
+            <BriefcaseBusiness size={16} /> {t('navigation.jobs', 'Browse jobs')}
           </Link>
         </div>
 
-        <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Filter applications by status">
-          {statusFilters.map(({ value, label }) => (
+        <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label={t('applications.filterByStatus', 'Filter applications by status')}>
+          {statusFilters.map(({ value, key }) => (
             <button
               key={value}
               aria-pressed={statusFilter === value}
@@ -280,13 +283,17 @@ export default function WorkerApplicationsPage() {
               type="button"
               onClick={() => chooseStatus(value)}
             >
-              {label}
+              {t(key)}
             </button>
           ))}
         </div>
 
-        {loadState === 'loading' && <LoadingState message="Loading your applications..." />}
-        {loadState === 'error' && <ErrorState message={loadError} onRetry={retryApplications} />}
+        {loadState === 'loading' && <LoadingState message={t('applications.loadingMine', 'Loading your applications...')} />}
+        {loadState === 'error' && <ErrorState message={
+          loadError === 'The applications response was incomplete. Please try again.'
+            ? t('applications.incompleteResponse', loadError)
+            : loadError
+        } onRetry={retryApplications} />}
         {loadState === 'ready' && actionError && (
           <div className="mb-5">
             <ErrorState message={actionError} onRetry={retryApplications} />
@@ -294,19 +301,22 @@ export default function WorkerApplicationsPage() {
         )}
         {loadState === 'ready' && visibleApplications.length === 0 && (
           <EmptyState
-            title={noApplicationsAtAll ? 'No applications yet' : `No ${statusFilter} applications`}
+            title={noApplicationsAtAll
+              ? t('applications.noApplications', 'No applications yet')
+              : t('applications.noStatusApplications', 'No {{status}} applications')
+                .replace('{{status}}', t(`status.${statusFilter.toLowerCase()}`, statusFilter))}
             description={noApplicationsAtAll
-              ? 'Browse open jobs and submit an application to get started.'
-              : 'There are no applications with this status.'}
+              ? t('applications.browseAndApply', 'Browse open jobs and submit an application to get started.')
+              : t('applications.noApplicationsForStatusSimple', 'There are no applications with this status.')}
             action={noApplicationsAtAll
-              ? <Link className="profile-secondary-button" to="/jobs">Browse open jobs</Link>
+              ? <Link className="profile-secondary-button" to="/jobs">{t('applications.browseOpenJobs', 'Browse open jobs')}</Link>
               : (
                 <button
                   className="profile-secondary-button"
                   type="button"
                   onClick={() => chooseStatus('all')}
                 >
-                  View all applications
+                  {t('applications.viewAll', 'View all applications')}
                 </button>
               )}
           />
@@ -337,16 +347,16 @@ export default function WorkerApplicationsPage() {
               disabled={page <= 1}
               onClick={() => setPage((current) => current - 1)}
             >
-              Previous
+              {t('discovery.previous', 'Previous')}
             </button>
-            <span>Page {meta.page} of {totalPages}</span>
+            <span>{t('common.page', 'Page')} {meta.page} {t('common.of', 'of')} {totalPages}</span>
             <button
               className="profile-secondary-button"
               type="button"
               disabled={page >= totalPages}
               onClick={() => setPage((current) => current + 1)}
             >
-              Next
+              {t('discovery.next', 'Next')}
             </button>
           </div>
         )}
@@ -369,10 +379,11 @@ export default function WorkerApplicationsPage() {
 
       <ConfirmationDialog
         isOpen={Boolean(pendingWithdrawal)}
-        title="Withdraw this application?"
-        message={`Withdraw your application for ${applicationTitle(pendingWithdrawal)}?`}
-        confirmLabel="Withdraw application"
-        cancelLabel="Keep application"
+        title={t('applications.withdrawTitle', 'Withdraw this application?')}
+        message={t('applications.withdrawMessage', 'Withdraw your application for {{title}}?')
+          .replace('{{title}}', applicationTitle(pendingWithdrawal))}
+        confirmLabel={t('applications.withdraw', 'Withdraw application')}
+        cancelLabel={t('applications.keepApplication', 'Keep application')}
         variant="danger"
         isLoading={isWithdrawing}
         onConfirm={confirmWithdrawal}

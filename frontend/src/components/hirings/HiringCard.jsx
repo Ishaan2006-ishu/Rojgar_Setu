@@ -7,6 +7,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatCompensation } from '../../services/hirings.js';
+import { useLanguage } from '../../i18n/useLanguage.js';
 import StartChatLink from '../chat/StartChatLink.jsx';
 import { HiringStatusBadge } from '../status/HiringStatusBadge.jsx';
 
@@ -23,30 +24,30 @@ function recordId(record) {
   return record?._id ?? record?.id;
 }
 
-function formatDate(value) {
-  if (!value) return 'Not specified';
+function formatDate(value, t) {
+  if (!value) return t('common.notSpecified', 'Not specified');
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Not specified';
+  if (Number.isNaN(date.getTime())) return t('common.notSpecified', 'Not specified');
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date);
 }
 
-function counterpartFor(hiring, role) {
+function counterpartFor(hiring, role, t) {
   if (role === 'employer') {
     const worker = hiring.workerId;
     return {
-      label: 'Worker',
-      name: worker?.userId?.name ?? worker?.displayName ?? worker?.name ?? 'Worker',
+      label: t('hirings.worker', 'Worker'),
+      name: worker?.userId?.name ?? worker?.displayName ?? worker?.name ?? t('hirings.worker', 'Worker'),
       detail: worker?.occupation,
     };
   }
 
   const employer = hiring.employerId;
   return {
-    label: 'Employer',
+    label: t('hirings.employer', 'Employer'),
     name: employer?.displayName
       ?? employer?.companyName
       ?? employer?.name
-      ?? 'Employer',
+      ?? t('hirings.employer', 'Employer'),
     detail: employer?.businessCategory,
   };
 }
@@ -61,6 +62,7 @@ function ConfirmationDialog({
   onConfirm,
   onCancel,
 }) {
+  const { t } = useLanguage();
   if (!isOpen) return null;
 
   return (
@@ -85,7 +87,7 @@ function ConfirmationDialog({
             onClick={onCancel}
             disabled={isLoading}
           >
-            Cancel
+            {t('hirings.cancel', 'Cancel')}
           </button>
           <button
             type="button"
@@ -93,7 +95,7 @@ function ConfirmationDialog({
             onClick={onConfirm}
             disabled={isLoading}
           >
-            {isLoading ? 'Please wait…' : confirmLabel}
+            {isLoading ? t('common.pleaseWait', 'Please wait…') : confirmLabel}
           </button>
         </div>
       </section>
@@ -109,10 +111,11 @@ export function HiringCard({
   onStatusChange,
   isActionLoading = false,
 }) {
+  const { t } = useLanguage();
   const [confirmation, setConfirmation] = useState(null);
   const status = normalizedStatus(hiring?.status);
   const hiringId = recordId(hiring);
-  const counterpart = counterpartFor(hiring, role);
+  const counterpart = counterpartFor(hiring, role, t);
   const isTerminal = TERMINAL_STATUSES.has(status);
 
   useEffect(() => {
@@ -126,11 +129,15 @@ export function HiringCard({
 
   function requestResponse(decision) {
     setConfirmation({
-      confirmLabel: decision === 'Accepted' ? 'Accept offer' : 'Reject offer',
+      confirmLabel: decision === 'Accepted'
+        ? t('hirings.acceptOfferConfirm', 'Accept offer')
+        : t('hirings.rejectOfferConfirm', 'Reject offer'),
       message: decision === 'Accepted'
-        ? `Accept the hiring offer for ${hiring.title}?`
-        : `Reject the hiring offer for ${hiring.title}?`,
-      title: decision === 'Accepted' ? 'Accept this offer?' : 'Reject this offer?',
+        ? t('hirings.acceptOfferQuestion', 'Accept the hiring offer for {{title}}?').replace('{{title}}', hiring.title)
+        : t('hirings.rejectOfferQuestion', 'Reject the hiring offer for {{title}}?').replace('{{title}}', hiring.title),
+      title: decision === 'Accepted'
+        ? t('hirings.acceptTitle', 'Accept this offer?')
+        : t('hirings.rejectTitle', 'Reject this offer?'),
       variant: decision === 'Accepted' ? 'primary' : 'danger',
       onConfirm: () => {
         setConfirmation(null);
@@ -142,11 +149,18 @@ export function HiringCard({
   function requestStatusChange(nextStatus) {
     const isCancellation = nextStatus === 'Cancelled';
     setConfirmation({
-      confirmLabel: isCancellation ? 'Cancel hiring' : `Mark ${nextStatus.toLowerCase()}`,
+      confirmLabel: isCancellation
+        ? t('hirings.cancelHiring', 'Cancel hiring')
+        : nextStatus === 'Active'
+          ? t('hirings.markActive', 'Mark active')
+          : t('hirings.markCompleted', 'Mark completed'),
       message: isCancellation
-        ? `Cancel the hiring agreement for ${hiring.title}?`
-        : `Change the hiring status to ${nextStatus}?`,
-      title: isCancellation ? 'Cancel this hiring?' : 'Update hiring status?',
+        ? t('hirings.cancelAgreementQuestion', 'Cancel the hiring agreement for {{title}}?').replace('{{title}}', hiring.title)
+        : t('hirings.updateStatusQuestion', 'Change the hiring status to {{status}}?')
+          .replace('{{status}}', t(`status.${nextStatus.toLowerCase()}`, nextStatus)),
+      title: isCancellation
+        ? t('hirings.cancelTitle', 'Cancel this hiring?')
+        : t('hirings.updateTitle', 'Update hiring status?'),
       variant: isCancellation ? 'danger' : 'primary',
       onConfirm: () => {
         setConfirmation(null);
@@ -171,8 +185,8 @@ export function HiringCard({
       <article className="job-card employer-job-card">
         <div className="job-card-heading">
           <div>
-            <p className="form-eyebrow">Hiring agreement</p>
-            <h2>{hiring.title || 'Untitled hiring agreement'}</h2>
+            <p className="form-eyebrow">{t('hirings.agreementTitle', 'Hiring agreement')}</p>
+            <h2>{hiring.title || t('hirings.untitledAgreement', 'Untitled hiring agreement')}</h2>
           </div>
           <HiringStatusBadge status={hiring.status} />
         </div>
@@ -184,9 +198,9 @@ export function HiringCard({
 
         <div className="job-card-meta">
           <span>{formatCompensation(hiring.compensationAmount, hiring.compensationType)}</span>
-          <span><Clock3 size={15} aria-hidden="true" /> {hiring.workDuration || 'Duration not specified'}</span>
-          <span><CalendarDays size={15} aria-hidden="true" /> Starts {formatDate(hiring.startDate)}</span>
-          <span><CalendarDays size={15} aria-hidden="true" /> Ends {formatDate(hiring.endDate)}</span>
+          <span><Clock3 size={15} aria-hidden="true" /> {hiring.workDuration || t('hirings.durationNotSpecified', 'Duration not specified')}</span>
+          <span><CalendarDays size={15} aria-hidden="true" /> {t('jobs.workStarts', 'Starts')} {formatDate(hiring.startDate, t)}</span>
+          <span><CalendarDays size={15} aria-hidden="true" /> {t('jobs.workEnds', 'Ends')} {formatDate(hiring.endDate, t)}</span>
         </div>
 
         <div className="employer-job-actions">
@@ -195,7 +209,7 @@ export function HiringCard({
             type="button"
             onClick={() => onViewDetails?.(hiring)}
           >
-            <Eye size={16} aria-hidden="true" /> View details
+            <Eye size={16} aria-hidden="true" /> {t('hirings.details', 'View details')}
           </button>
           {!isTerminal && (
             <StartChatLink contextType="hiring" contextId={hiringId} />
@@ -209,7 +223,7 @@ export function HiringCard({
                 disabled={isActionLoading || !onRespond}
                 onClick={() => requestResponse('Accepted')}
               >
-                <Check size={16} aria-hidden="true" /> Accept offer
+                <Check size={16} aria-hidden="true" /> {t('hirings.acceptOfferConfirm', 'Accept offer')}
               </button>
               <button
                 className="job-close-button"
@@ -217,7 +231,7 @@ export function HiringCard({
                 disabled={isActionLoading || !onRespond}
                 onClick={() => requestResponse('Rejected')}
               >
-                <X size={16} aria-hidden="true" /> Reject offer
+                <X size={16} aria-hidden="true" /> {t('hirings.rejectOfferConfirm', 'Reject offer')}
               </button>
             </>
           )}
@@ -229,7 +243,7 @@ export function HiringCard({
               disabled={isActionLoading || !onStatusChange}
               onClick={() => requestStatusChange('Active')}
             >
-              Mark active
+              {t('hirings.markActive', 'Mark active')}
             </button>
           )}
           {canMarkCompleted && (
@@ -239,7 +253,7 @@ export function HiringCard({
               disabled={isActionLoading || !onStatusChange}
               onClick={() => requestStatusChange('Completed')}
             >
-              Mark completed
+              {t('hirings.markCompleted', 'Mark completed')}
             </button>
           )}
           {canCancel && !isTerminal && (
@@ -249,7 +263,7 @@ export function HiringCard({
               disabled={isActionLoading || !onStatusChange}
               onClick={() => requestStatusChange('Cancelled')}
             >
-              Cancel
+              {t('hirings.cancel', 'Cancel')}
             </button>
           )}
         </div>

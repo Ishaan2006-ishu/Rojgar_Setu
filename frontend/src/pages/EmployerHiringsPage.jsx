@@ -3,6 +3,7 @@ import { ArrowLeft, BriefcaseBusiness, CheckCircle2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
+import { useLanguage } from '../i18n/useLanguage.js';
 import { HiringCard } from '../components/hirings/HiringCard.jsx';
 import { HiringDetailsModal } from '../components/hirings/HiringDetailsModal.jsx';
 import {
@@ -14,6 +15,10 @@ import {
 
 const STATUS_FILTERS = ['All', ...HIRING_STATUSES];
 
+function statusLabel(t, status) {
+  return status === 'All' ? t('common.all', 'All') : t(`status.${status.toLowerCase()}`, status);
+}
+
 function hiringId(hiring) {
   return hiring?._id ?? hiring?.id;
 }
@@ -22,9 +27,10 @@ function matchesStatus(hiring, status) {
   return status === 'All' || hiring.status === status;
 }
 
-function LoadingState({ message = 'Loading hiring agreements…' }) {
+function LoadingState({ message }) {
+  const { t } = useLanguage();
   return (
-    <div className="profile-skeleton" role="status" aria-label={message}>
+    <div className="profile-skeleton" role="status" aria-label={message ?? t('hirings.loadingAgreements', 'Loading hiring agreements…')}>
       <span />
       <span />
       <span />
@@ -33,11 +39,12 @@ function LoadingState({ message = 'Loading hiring agreements…' }) {
 }
 
 function ErrorState({ message, onRetry }) {
+  const { t } = useLanguage();
   return (
     <div className="profile-load-error" role="alert">
       <p>{message}</p>
       <button className="profile-secondary-button" type="button" onClick={onRetry}>
-        Try again
+        {t('common.retry', 'Try again')}
       </button>
     </div>
   );
@@ -54,6 +61,7 @@ function EmptyState({ title, description, action }) {
 }
 
 function HiringPageHeader() {
+  const { t } = useLanguage();
   return (
     <header className="dashboard-header">
       <Link className="brand dashboard-brand" to="/dashboard">
@@ -62,15 +70,16 @@ function HiringPageHeader() {
         </span>
         <span className="brand-name">Rojgar Setu</span>
       </Link>
-      <nav className="job-nav" aria-label="Hiring navigation">
-        <Link to="/employer/jobs">My posted jobs</Link>
-        <Link to="/dashboard">Dashboard</Link>
+      <nav className="job-nav" aria-label={t('navigation.hiringNavigation', 'Hiring navigation')}>
+        <Link to="/employer/jobs">{t('navigation.myJobs', 'My posted jobs')}</Link>
+        <Link to="/dashboard">{t('navigation.dashboard', 'Dashboard')}</Link>
       </nav>
     </header>
   );
 }
 
 export function EmployerHiringsPage() {
+  const { t } = useLanguage();
   const { token, user } = useAuth();
   const hasEmployerCapability = Boolean(user?.capabilities?.includes('employer'));
   const [hirings, setHirings] = useState([]);
@@ -176,7 +185,8 @@ export function EmployerHiringsPage() {
       );
       setFeedback({
         type: 'success',
-        message: `Hiring status updated to ${nextStatus}.`,
+        message: t('hirings.statusUpdated', 'Hiring status updated to {{status}}.')
+          .replace('{{status}}', t(`status.${nextStatus.toLowerCase()}`, nextStatus)),
       });
     } catch (requestError) {
       setHirings((current) =>
@@ -202,23 +212,23 @@ export function EmployerHiringsPage() {
       <HiringPageHeader />
       <section className="profile-content job-content">
         <Link className="profile-back-link" to="/dashboard">
-          <ArrowLeft size={15} aria-hidden="true" /> Dashboard
+          <ArrowLeft size={15} aria-hidden="true" /> {t('navigation.dashboard', 'Dashboard')}
         </Link>
 
         {!hasEmployerCapability ? (
           <EmptyState
-            title="Employer access required"
-            description="You need employer capability to view hiring agreements."
-            action={<Link className="profile-secondary-button" to="/dashboard">Return to dashboard</Link>}
+            title={t('hirings.employerAccessTitle', 'Employer access required')}
+            description={t('hirings.employerAccessDescription', 'You need employer capability to view hiring agreements.')}
+            action={<Link className="profile-secondary-button" to="/dashboard">{t('hirings.returnDashboard', 'Return to dashboard')}</Link>}
           />
         ) : (
           <>
             <div className="job-page-title">
               <div>
-                <p className="form-eyebrow">For employers</p>
-                <h1>Hiring agreements</h1>
+                <p className="form-eyebrow">{t('hirings.forEmployers', 'For employers')}</p>
+                <h1>{t('hirings.agreementsTitle', 'Hiring agreements')}</h1>
                 <p className="dashboard-description">
-                  Review offers and manage active agreements with workers.
+                  {t('hirings.employerDescription', 'Review offers and manage active agreements with workers.')}
                 </p>
               </div>
             </div>
@@ -233,22 +243,22 @@ export function EmployerHiringsPage() {
               </div>
             )}
 
-            <section className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Hiring summary">
+            <section className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label={t('hirings.summary', 'Hiring summary')}>
               <div className="dashboard-card">
                 <div>
-                  <p className="m-0 text-xs font-semibold uppercase tracking-wide text-[#71817a]">Pending offers</p>
+                  <p className="m-0 text-xs font-semibold uppercase tracking-wide text-[#71817a]">{t('hirings.pendingOffers', 'Pending offers')}</p>
                   <p className="m-0 mt-2 text-2xl font-bold text-[#8a5a08]">{counts.pending}</p>
                 </div>
               </div>
               <div className="dashboard-card">
                 <div>
-                  <p className="m-0 text-xs font-semibold uppercase tracking-wide text-[#71817a]">Active agreements</p>
+                  <p className="m-0 text-xs font-semibold uppercase tracking-wide text-[#71817a]">{t('hirings.activeAgreements', 'Active agreements')}</p>
                   <p className="m-0 mt-2 text-2xl font-bold text-[#176345]">{counts.active}</p>
                 </div>
               </div>
               <div className="dashboard-card">
                 <div>
-                  <p className="m-0 text-xs font-semibold uppercase tracking-wide text-[#71817a]">Completed</p>
+                  <p className="m-0 text-xs font-semibold uppercase tracking-wide text-[#71817a]">{t('hirings.completed', 'Completed')}</p>
                   <p className="m-0 mt-2 text-2xl font-bold text-[#514a8c]">{counts.completed}</p>
                 </div>
               </div>
@@ -257,7 +267,7 @@ export function EmployerHiringsPage() {
             <div
               className="mt-6 flex flex-wrap gap-2"
               role="tablist"
-              aria-label="Filter hiring agreements by status"
+              aria-label={t('hirings.filterAgreements', 'Filter hiring agreements by status')}
             >
               {STATUS_FILTERS.map((status) => {
                 const isSelected = statusFilter === status;
@@ -274,7 +284,7 @@ export function EmployerHiringsPage() {
                     }`}
                     onClick={() => setStatusFilter(status)}
                   >
-                    {status}
+                    {statusLabel(t, status)}
                   </button>
                 );
               })}
@@ -290,21 +300,22 @@ export function EmployerHiringsPage() {
               )}
               {loadState === 'ready' && hirings.length === 0 && (
                 <EmptyState
-                  title="No hiring agreements yet"
-                  description="Accepted applications and invitations can be turned into hiring offers."
+                  title={t('hirings.noAgreements', 'No hiring agreements yet')}
+                  description={t('hirings.noAgreementsDescription', 'Accepted applications and invitations can be turned into hiring offers.')}
                 />
               )}
               {loadState === 'ready' && hirings.length > 0 && visibleHirings.length === 0 && (
                 <EmptyState
-                  title={`No ${statusFilter.toLowerCase()} agreements`}
-                  description="Choose another status filter to see more agreements."
+                  title={t('hirings.noStatus', 'No {{status}} agreements')
+                    .replace('{{status}}', statusLabel(t, statusFilter).toLowerCase())}
+                  description={t('hirings.chooseOtherFilter', 'Choose another status filter to see more agreements.')}
                   action={
                     <button
                       className="profile-secondary-button"
                       type="button"
                       onClick={() => setStatusFilter('All')}
                     >
-                      Show all agreements
+                      {t('hirings.showAll', 'Show all agreements')}
                     </button>
                   }
                 />
@@ -327,7 +338,7 @@ export function EmployerHiringsPage() {
 
             {detailsLoading && (
               <p className="profile-account-note" role="status">
-                Loading complete agreement details…
+                {t('hirings.loadingDetails', 'Loading complete agreement details…')}
               </p>
             )}
             {selectedHiring && (

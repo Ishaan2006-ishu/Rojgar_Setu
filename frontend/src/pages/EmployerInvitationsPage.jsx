@@ -3,6 +3,7 @@ import { ArrowLeft, BriefcaseBusiness, MailOpen } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
+import { useLanguage } from '../i18n/useLanguage.js';
 import EmptyState from '../components/common/EmptyState.jsx';
 import ErrorState from '../components/common/ErrorState.jsx';
 import LoadingState from '../components/common/LoadingState.jsx';
@@ -15,10 +16,10 @@ const PAGE_SIZE = 50;
 const ACTIVE_HIRING_STATUSES = new Set(['Pending', 'Accepted', 'Active']);
 
 const statusFilters = [
-  { value: 'all', label: 'All' },
-  { value: INVITATION_STATUS.PENDING, label: 'Pending' },
-  { value: INVITATION_STATUS.ACCEPTED, label: 'Accepted' },
-  { value: INVITATION_STATUS.REJECTED, label: 'Rejected' },
+  { value: 'all', key: 'common.all' },
+  { value: INVITATION_STATUS.PENDING, key: 'status.pending' },
+  { value: INVITATION_STATUS.ACCEPTED, key: 'status.accepted' },
+  { value: INVITATION_STATUS.REJECTED, key: 'status.rejected' },
 ];
 
 function invitationId(invitation) {
@@ -65,6 +66,7 @@ async function fetchAllPages(fetchPage, token) {
 }
 
 function EmployerInvitationsHeader() {
+  const { t } = useLanguage();
   return (
     <header className="dashboard-header">
       <Link className="brand dashboard-brand" to="/dashboard">
@@ -73,17 +75,18 @@ function EmployerInvitationsHeader() {
         </span>
         <span className="brand-name">Rojgar Setu</span>
       </Link>
-      <nav className="job-nav" aria-label="Employer navigation">
-        <Link to="/employer/jobs">My posted jobs</Link>
-        <Link to="/employer/applications">Applications</Link>
-        <Link aria-current="page" to="/employer/invitations">Invitations</Link>
-        <Link to="/dashboard">Dashboard</Link>
+      <nav className="job-nav" aria-label={t('navigation.employerNavigation', 'Employer navigation')}>
+        <Link to="/employer/jobs">{t('navigation.myJobs', 'My posted jobs')}</Link>
+        <Link to="/employer/applications">{t('navigation.applications', 'Applications')}</Link>
+        <Link aria-current="page" to="/employer/invitations">{t('navigation.invitations', 'Invitations')}</Link>
+        <Link to="/dashboard">{t('navigation.dashboard', 'Dashboard')}</Link>
       </nav>
     </header>
   );
 }
 
 export function EmployerInvitationsPage() {
+  const { t } = useLanguage();
   const { token, user } = useAuth();
   const hasEmployerAccess = user?.capabilities?.includes('employer') ?? false;
   const [invitations, setInvitations] = useState([]);
@@ -151,11 +154,11 @@ export function EmployerInvitationsPage() {
       <main className="dashboard-page">
         <EmployerInvitationsHeader />
         <section className="profile-content job-content">
-          <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> Dashboard</Link>
+          <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> {t('navigation.dashboard', 'Dashboard')}</Link>
           <div className="job-state-card mt-6" role="alert">
-            <h1 className="m-0 text-xl font-semibold text-[#18372e]">Employer access required</h1>
-            <p>You need an employer profile to view sent invitations.</p>
-            <Link className="profile-secondary-button" to="/profiles/employer">Set up employer profile</Link>
+            <h1 className="m-0 text-xl font-semibold text-[#18372e]">{t('invitations.employerAccessRequired', 'Employer access required')}</h1>
+            <p>{t('invitations.employerProfileToView', 'You need an employer profile to view sent invitations.')}</p>
+            <Link className="profile-secondary-button" to="/profiles/employer">{t('invitations.setUpEmployer', 'Set up employer profile')}</Link>
           </div>
         </section>
       </main>
@@ -166,12 +169,12 @@ export function EmployerInvitationsPage() {
     <main className="dashboard-page">
       <EmployerInvitationsHeader />
       <section className="profile-content job-content">
-        <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> Dashboard</Link>
+        <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> {t('navigation.dashboard', 'Dashboard')}</Link>
         <div className="job-page-title">
           <div>
-            <p className="form-eyebrow">Your outreach</p>
-            <h1>Sent invitations</h1>
-            <p className="dashboard-description">Track invitations sent to workers for your posted jobs.</p>
+            <p className="form-eyebrow">{t('invitations.yourOutreach', 'Your outreach')}</p>
+            <h1>{t('invitations.sentTitle', 'Sent invitations')}</h1>
+            <p className="dashboard-description">{t('invitations.sentDescription', 'Track invitations sent to workers for your posted jobs.')}</p>
           </div>
           <Link className="profile-secondary-button" to="/discovery">
             <BriefcaseBusiness size={16} /> Find workers
@@ -180,12 +183,12 @@ export function EmployerInvitationsPage() {
 
         {successMessage && (
           <div className="mb-5 rounded-xl border border-[#b8dfc7] bg-[#f3fbf5] px-4 py-3 text-sm font-medium text-[#246340]" role="status">
-            Hiring offer created. <Link className="font-semibold underline" to="/employer/hirings">View hiring agreements</Link>
+            {t('applications.hiringCreated', 'Hiring offer created.')} <Link className="font-semibold underline" to="/employer/hirings">{t('applications.viewHiringAgreements', 'View hiring agreements')}</Link>
           </div>
         )}
 
-        <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Filter invitations by status">
-          {statusFilters.map(({ value, label }) => (
+        <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label={t('invitations.filterByStatus', 'Filter invitations by status')}>
+          {statusFilters.map(({ value, key }) => (
             <button
               key={value}
               aria-pressed={statusFilter === value}
@@ -197,25 +200,30 @@ export function EmployerInvitationsPage() {
               type="button"
               onClick={() => setStatusFilter(value)}
             >
-              {label}
+              {t(key)}
             </button>
           ))}
         </div>
 
-        {loadState === 'loading' && <LoadingState message="Loading sent invitations..." />}
+        {loadState === 'loading' && <LoadingState message={t('invitations.loadingSent', 'Loading sent invitations...')} />}
         {loadState === 'error' && (
           <ErrorState
-            message={currentFetchState.error}
+            message={currentFetchState.error === 'The list response was incomplete. Please try again.'
+              ? t('invitations.incompleteResponse', currentFetchState.error)
+              : currentFetchState.error}
             onRetry={() => setReloadKey((key) => key + 1)}
           />
         )}
         {loadState === 'ready' && visibleInvitations.length === 0 && (
           <EmptyState
             icon={MailOpen}
-            title={invitations.length === 0 ? 'No invitations sent yet' : `No ${statusFilter} invitations`}
+            title={invitations.length === 0
+              ? t('invitations.noSent', 'No invitations sent yet')
+              : t('invitations.noStatus', 'No {{status}} invitations')
+                .replace('{{status}}', t(`status.${statusFilter.toLowerCase()}`, statusFilter))}
             description={invitations.length === 0
-              ? 'Invitations you send to workers will appear here.'
-              : 'There are no sent invitations with this status.'}
+              ? t('invitations.sentEmpty', 'Invitations you send to workers will appear here.')
+              : t('invitations.noSentStatus', 'There are no sent invitations with this status.')}
             action={invitations.length > 0 && statusFilter !== 'all'
               ? (
                 <button
@@ -223,7 +231,7 @@ export function EmployerInvitationsPage() {
                   type="button"
                   onClick={() => setStatusFilter('all')}
                 >
-                  View all invitations
+                  {t('invitations.viewAll', 'View all invitations')}
                 </button>
               )
               : null}

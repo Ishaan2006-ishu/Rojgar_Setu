@@ -1,6 +1,9 @@
 import { CircleAlert } from 'lucide-react';
+import { useLanguage } from '../../i18n/useLanguage.js';
 
 export default function ErrorState({ message, onRetry }) {
+  const { t } = useLanguage();
+
   return (
     <div
       className="flex flex-col gap-4 rounded-2xl border border-[#f1c8c0] bg-[#fff7f5] p-5 text-[#8d352d] sm:flex-row sm:items-center sm:justify-between"
@@ -16,7 +19,7 @@ export default function ErrorState({ message, onRetry }) {
           type="button"
           onClick={onRetry}
         >
-          Try again
+          {t('common.retry', 'Try again')}
         </button>
       )}
     </div>

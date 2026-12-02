@@ -3,6 +3,7 @@ import { ArrowLeft, BriefcaseBusiness, MessageSquareText, Send } from 'lucide-re
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
+import { useLanguage } from '../i18n/useLanguage.js';
 import {
   createChatSocket,
   createConversation,
@@ -16,10 +17,10 @@ function recordId(record) {
   return record && typeof record === 'object' ? record._id ?? record.id : record;
 }
 
-function nameOf(conversation, userId) {
+function nameOf(conversation, userId, fallback = 'Participant') {
   const isEmployer = String(recordId(conversation.employerId)) === String(userId);
   const other = isEmployer ? conversation.workerId : conversation.employerId;
-  return other?.name ?? 'Participant';
+  return other?.name ?? fallback;
 }
 
 function profileOf(conversation, userId) {
@@ -93,6 +94,8 @@ function mergeConversations(current, incoming) {
 
 export default function ChatPage() {
   const { token, user } = useAuth();
+  const { t } = useLanguage();
+  const translationRef = useRef(t);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [conversations, setConversations] = useState([]);
@@ -126,6 +129,10 @@ export default function ChatPage() {
   const messages = messageState.conversationId === selectedId
     ? messageState.items
     : EMPTY_MESSAGES;
+
+  useEffect(() => {
+    translationRef.current = t;
+  }, [t]);
 
   useEffect(() => {
     let active = true;
@@ -216,7 +223,7 @@ export default function ChatPage() {
             });
         } else {
           setSocketStatus('disconnected');
-          setError(response?.error?.message ?? 'Could not join this conversation.');
+          setError(response?.error?.message ?? translationRef.current('chat.socketJoinError', 'Could not join this conversation.'));
         }
       });
     };
@@ -235,7 +242,7 @@ export default function ChatPage() {
       }
     };
     const handleSocketError = (socketError) => {
-      setError(socketError?.message ?? 'Chat connection error. Reconnecting…');
+      setError(socketError?.message ?? translationRef.current('chat.connectionError', 'Chat connection error. Reconnecting…'));
     };
     socket.on('connect', joinRoom);
     socket.on('disconnect', () => setSocketStatus('disconnected'));
@@ -256,8 +263,10 @@ export default function ChatPage() {
   }, [messages]);
 
   const activeCounterpartName = useMemo(
-    () => (selectedConversation ? nameOf(selectedConversation, user.id) : ''),
-    [selectedConversation, user.id],
+    () => (selectedConversation
+      ? nameOf(selectedConversation, user.id, t('chat.participant', 'Participant'))
+      : ''),
+    [selectedConversation, t, user.id],
   );
 
   async function sendMessage(event) {
@@ -271,7 +280,7 @@ export default function ChatPage() {
     if (!socket?.connected) {
       setIsSending(false);
       setSocketStatus('disconnected');
-      setError('Chat is reconnecting. Please wait before sending.');
+      setError(t('chat.reconnecting', 'Chat is reconnecting. Please wait before sending.'));
       return;
     }
     socket.timeout(10000).emit(
@@ -279,7 +288,7 @@ export default function ChatPage() {
       { conversationId: selectedId, content },
       (timeoutError, response) => {
         if (timeoutError) {
-          setError('Message could not be confirmed. Check your connection and try again.');
+          setError(t('chat.sendConfirmationError', 'Message could not be confirmed. Check your connection and try again.'));
           setIsSending(false);
           return;
         }
@@ -296,7 +305,7 @@ export default function ChatPage() {
           setConversations((current) =>
             updateConversationPreview(current, selectedId, response.data));
         } else {
-          setError(response?.error?.message ?? 'Message could not be sent.');
+          setError(response?.error?.message ?? t('chat.sendError', 'Message could not be sent.'));
         }
         setIsSending(false);
       },
@@ -310,41 +319,43 @@ export default function ChatPage() {
           <span className="brand-mark"><BriefcaseBusiness size={20} /></span>
           <span className="brand-name">Rojgar Setu</span>
         </Link>
-        <nav className="job-nav" aria-label="Chat navigation">
-          <Link to="/dashboard"><ArrowLeft size={15} /> Dashboard</Link>
+        <nav className="job-nav" aria-label={t('chat.chatNavigation', 'Chat navigation')}>
+          <Link to="/dashboard"><ArrowLeft size={15} /> {t('chat.dashboard', 'Dashboard')}</Link>
         </nav>
       </header>
       <section className="chat-page-content">
         <div className="chat-page-heading">
           <div>
-            <p className="form-eyebrow">Private messages</p>
-            <h1>Conversations</h1>
+            <p className="form-eyebrow">{t('chat.privateMessages', 'Private messages')}</p>
+            <h1>{t('chat.conversations', 'Conversations')}</h1>
           </div>
           <span className={`chat-connection-status chat-status-${socketStatus}`} role="status">
-            {selectedId ? `Socket ${socketStatus}` : 'Select a conversation'}
+            {selectedId
+              ? t('chat.socketStatus', 'Socket {{status}}').replace('{{status}}', socketStatus)
+              : t('chat.selectConversation', 'Select a conversation')}
           </span>
         </div>
         {error && <div className="chat-error" role="alert">{error}</div>}
 
         <div className="chat-layout">
-          <aside className="chat-sidebar" aria-label="Your conversations">
-            <h2>Recent conversations</h2>
-            {listStatus === 'loading' && <p className="chat-state">Loading conversations…</p>}
+          <aside className="chat-sidebar" aria-label={t('chat.yourConversations', 'Your conversations')}>
+            <h2>{t('chat.recentConversations', 'Recent conversations')}</h2>
+            {listStatus === 'loading' && <p className="chat-state">{t('chat.loadingConversations', 'Loading conversations…')}</p>}
             {listStatus === 'error' && (
               <button
                 className="profile-secondary-button"
                 type="button"
                 onClick={() => setListReloadKey((key) => key + 1)}
               >
-                Try again
+                {t('chat.tryAgain', 'Try again')}
               </button>
             )}
             {listStatus === 'ready' && conversations.length === 0 && !startKey && (
-              <p className="chat-state">Accepted applications, invitations, and hiring offers will appear here.</p>
+              <p className="chat-state">{t('chat.emptyConversations', 'Accepted applications, invitations, and hiring offers will appear here.')}</p>
             )}
             {conversations.map((conversation) => {
               const id = String(recordId(conversation));
-              const counterpartName = nameOf(conversation, user.id);
+              const counterpartName = nameOf(conversation, user.id, t('chat.participant', 'Participant'));
               return (
                 <button
                   aria-current={id === selectedId ? 'true' : undefined}
@@ -359,8 +370,8 @@ export default function ChatPage() {
                   <span className="chat-avatar">{counterpartName.slice(0, 1).toUpperCase()}</span>
                   <span className="chat-conversation-copy">
                     <strong>{counterpartName}</strong>
-                    <span>{conversation.jobId?.title ?? 'Hiring conversation'}</span>
-                    <span className="chat-preview">{conversation.lastMessage || 'No messages yet'}</span>
+                    <span>{conversation.jobId?.title ?? t('chat.hiringConversation', 'Hiring conversation')}</span>
+                    <span className="chat-preview">{conversation.lastMessage || t('chat.noMessages', 'No messages yet')}</span>
                   </span>
                   <time>{formatPreviewTime(conversation.lastMessageAt ?? conversation.updatedAt)}</time>
                 </button>
@@ -368,12 +379,12 @@ export default function ChatPage() {
             })}
           </aside>
 
-          <section aria-label="Conversation messages" className="chat-panel">
+          <section aria-label={t('chat.conversationMessages', 'Conversation messages')} className="chat-panel">
             {!selectedConversation && (
               <div className="chat-empty-panel">
                 <MessageSquareText size={30} />
-                <h2>{startKey ? 'Starting conversation…' : 'Choose a conversation'}</h2>
-                <p>Messages are private and available to the employer and worker in this hiring context.</p>
+                <h2>{startKey ? t('chat.startingConversation', 'Starting conversation…') : t('chat.chooseConversation', 'Choose a conversation')}</h2>
+                <p>{t('chat.privateDescription', 'Messages are private and available to the employer and worker in this hiring context.')}</p>
               </div>
             )}
             {selectedConversation && (
@@ -383,7 +394,7 @@ export default function ChatPage() {
                   <div>
                     <h2>{activeCounterpartName}</h2>
                     <p>
-                      {selectedConversation.jobId?.title ?? 'Hiring conversation'}
+                      {selectedConversation.jobId?.title ?? t('chat.hiringConversation', 'Hiring conversation')}
                       {profileSummary(profileOf(selectedConversation, user.id))
                         ? ` · ${profileSummary(profileOf(selectedConversation, user.id))}`
                         : ''}
@@ -391,10 +402,10 @@ export default function ChatPage() {
                   </div>
                 </header>
                 <div aria-live="polite" className="chat-messages">
-                  {messageStatus === 'loading' && <p className="chat-state">Loading messages…</p>}
+                  {messageStatus === 'loading' && <p className="chat-state">{t('chat.loadingMessages', 'Loading messages…')}</p>}
                   {messageStatus === 'error' && (
                     <div className="chat-state">
-                      <p>Messages could not be loaded.</p>
+                      <p>{t('chat.messagesUnavailable', 'Messages could not be loaded.')}</p>
                       <button
                         className="profile-secondary-button"
                         onClick={() => {
@@ -407,12 +418,12 @@ export default function ChatPage() {
                         }}
                         type="button"
                       >
-                        Try again
+                        {t('chat.tryAgain', 'Try again')}
                       </button>
                     </div>
                   )}
                   {messageStatus === 'ready' && messages.length === 0 && (
-                    <p className="chat-state">No messages yet. Send the first message to get started.</p>
+                    <p className="chat-state">{t('chat.firstMessagePrompt', 'No messages yet. Send the first message to get started.')}</p>
                   )}
                   {messages.map((message) => {
                     const ownMessage = String(recordId(message.senderId)) === String(user.id);
@@ -422,7 +433,7 @@ export default function ChatPage() {
                         key={messageId(message)}
                       >
                         <div className="chat-message-meta">
-                          <strong>{ownMessage ? 'You' : message.senderId?.name ?? activeCounterpartName}</strong>
+                          <strong>{ownMessage ? t('chat.you', 'You') : message.senderId?.name ?? activeCounterpartName}</strong>
                           <time>{formatTime(message.createdAt)}</time>
                         </div>
                         <p>{message.content}</p>
@@ -432,23 +443,23 @@ export default function ChatPage() {
                   <div ref={endOfMessagesRef} />
                 </div>
                 <form className="chat-compose" onSubmit={sendMessage}>
-                  <label className="sr-only" htmlFor="chat-message-input">Message</label>
+                  <label className="sr-only" htmlFor="chat-message-input">{t('chat.message', 'Message')}</label>
                   <textarea
                     id="chat-message-input"
                     maxLength={4000}
                     onChange={(event) => setDraft(event.target.value)}
-                    placeholder="Write a message…"
+                    placeholder={t('chat.writeMessage', 'Write a message…')}
                     rows={2}
                     value={draft}
                   />
                   <button
-                    aria-label="Send message"
+                    aria-label={t('chat.sendMessage', 'Send message')}
                     className="submit-button"
                     disabled={!draft.trim() || isSending || socketStatus !== 'connected'}
                     type="submit"
                   >
                     <Send size={17} />
-                    <span>{isSending ? 'Sending…' : 'Send'}</span>
+                    <span>{isSending ? t('chat.sending', 'Sending…') : t('chat.send', 'Send')}</span>
                   </button>
                 </form>
               </>

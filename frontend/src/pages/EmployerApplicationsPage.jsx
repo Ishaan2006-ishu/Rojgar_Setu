@@ -3,6 +3,7 @@ import { ArrowLeft, BriefcaseBusiness } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
+import { useLanguage } from '../i18n/useLanguage.js';
 import ApplicationCard from '../components/applications/ApplicationCard.jsx';
 import ApplicationDetailsModal from '../components/applications/ApplicationDetailsModal.jsx';
 import ConfirmationDialog from '../components/common/ConfirmationDialog.jsx';
@@ -19,10 +20,10 @@ const PAGE_SIZE = 50;
 const ACTIVE_HIRING_STATUSES = new Set(['Pending', 'Accepted', 'Active']);
 
 const statusFilters = [
-  { value: 'all', label: 'All' },
-  { value: APPLICATION_STATUS.PENDING, label: 'Pending' },
-  { value: APPLICATION_STATUS.ACCEPTED, label: 'Accepted' },
-  { value: APPLICATION_STATUS.REJECTED, label: 'Rejected' },
+  { value: 'all', key: 'common.all' },
+  { value: APPLICATION_STATUS.PENDING, key: 'status.pending' },
+  { value: APPLICATION_STATUS.ACCEPTED, key: 'status.accepted' },
+  { value: APPLICATION_STATUS.REJECTED, key: 'status.rejected' },
 ];
 
 function itemId(item) {
@@ -67,6 +68,7 @@ async function loadAllPages(fetchPage, token) {
 }
 
 function EmployerApplicationsHeader() {
+  const { t } = useLanguage();
   return (
     <header className="dashboard-header">
       <Link className="brand dashboard-brand" to="/dashboard">
@@ -75,17 +77,18 @@ function EmployerApplicationsHeader() {
         </span>
         <span className="brand-name">Rojgar Setu</span>
       </Link>
-      <nav className="job-nav" aria-label="Employer navigation">
-        <Link to="/employer/jobs">My posted jobs</Link>
-        <Link aria-current="page" to="/employer/applications">Applications</Link>
-        <Link to="/employer/invitations">Invitations</Link>
-        <Link to="/dashboard">Dashboard</Link>
+      <nav className="job-nav" aria-label={t('navigation.employerNavigation', 'Employer navigation')}>
+        <Link to="/employer/jobs">{t('navigation.myJobs', 'My posted jobs')}</Link>
+        <Link aria-current="page" to="/employer/applications">{t('navigation.applications', 'Applications')}</Link>
+        <Link to="/employer/invitations">{t('navigation.invitations', 'Invitations')}</Link>
+        <Link to="/dashboard">{t('navigation.dashboard', 'Dashboard')}</Link>
       </nav>
     </header>
   );
 }
 
 export function EmployerApplicationsPage() {
+  const { t } = useLanguage();
   const { token, user } = useAuth();
   const navigate = useNavigate();
   const hasEmployerAccess = user?.capabilities?.includes('employer') ?? false;
@@ -232,8 +235,8 @@ export function EmployerApplicationsPage() {
       )));
       setSuccessMessage(
         decision === APPLICATION_STATUS.ACCEPTED
-          ? 'Application accepted.'
-          : 'Application rejected.',
+          ? t('applications.acceptedMessage', 'Application accepted.')
+          : t('applications.rejectedMessage', 'Application rejected.'),
       );
       setReviewAction(null);
     } catch (requestError) {
@@ -247,7 +250,7 @@ export function EmployerApplicationsPage() {
   function onHiringCreated(hiring) {
     setHirings((current) => [hiring, ...current]);
     setSelectedHiringApplication(null);
-    setSuccessMessage('Hiring offer created. View hiring agreements');
+    setSuccessMessage(t('applications.hiringCreated', 'Hiring offer created.'));
   }
 
   async function openChat(application) {
@@ -281,11 +284,11 @@ export function EmployerApplicationsPage() {
       <main className="dashboard-page">
         <EmployerApplicationsHeader />
         <section className="profile-content job-content">
-          <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> Dashboard</Link>
+          <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> {t('navigation.dashboard', 'Dashboard')}</Link>
           <div className="job-state-card mt-6" role="alert">
-            <h1 className="m-0 text-xl font-semibold text-[#18372e]">Employer access required</h1>
-            <p>You need an employer profile to review received applications.</p>
-            <Link className="profile-secondary-button" to="/profiles/employer">Set up employer profile</Link>
+            <h1 className="m-0 text-xl font-semibold text-[#18372e]">{t('applications.employerAccessRequired', 'Employer access required')}</h1>
+            <p>{t('applications.employerProfileToReview', 'You need an employer profile to review received applications.')}</p>
+            <Link className="profile-secondary-button" to="/profiles/employer">{t('applications.setUpEmployer', 'Set up employer profile')}</Link>
           </div>
         </section>
       </main>
@@ -305,22 +308,22 @@ export function EmployerApplicationsPage() {
     <main className="dashboard-page">
       <EmployerApplicationsHeader />
       <section className="profile-content job-content">
-        <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> Dashboard</Link>
+        <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> {t('navigation.dashboard', 'Dashboard')}</Link>
         <div className="job-page-title">
           <div>
-            <p className="form-eyebrow">Manage your hiring</p>
-            <h1>Received applications</h1>
-            <p className="dashboard-description">Review applicants for the jobs you have posted.</p>
+            <p className="form-eyebrow">{t('applications.manageHiring', 'Manage your hiring')}</p>
+            <h1>{t('applications.received', 'Received applications')}</h1>
+            <p className="dashboard-description">{t('applications.reviewPostedJobApplicants', 'Review applicants for the jobs you have posted.')}</p>
           </div>
           <Link className="profile-secondary-button" to="/employer/jobs">
-            <BriefcaseBusiness size={16} /> My posted jobs
+            <BriefcaseBusiness size={16} /> {t('navigation.myJobs', 'My posted jobs')}
           </Link>
         </div>
 
         {jobsLoadState === 'ready' && jobs.length > 1 && (
           <div className="mb-5 max-w-xl">
             <label className="mb-2 block text-sm font-semibold text-[#365248]" htmlFor="application-job-filter">
-              Filter by job
+              {t('applications.filterByJob', 'Filter by job')}
             </label>
             <select
               id="application-job-filter"
@@ -340,8 +343,8 @@ export function EmployerApplicationsPage() {
         )}
 
         {jobsLoadState === 'ready' && activeJobId && (
-          <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Filter applications by status">
-            {statusFilters.map(({ value, label }) => (
+          <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label={t('applications.filterByStatus', 'Filter applications by status')}>
+            {statusFilters.map(({ value, key }) => (
               <button
                 key={value}
                 aria-pressed={statusFilter === value}
@@ -353,18 +356,22 @@ export function EmployerApplicationsPage() {
                 type="button"
                 onClick={() => setStatusFilter(value)}
               >
-                {label}
+                {t(key)}
               </button>
             ))}
           </div>
         )}
 
-        {loadState === 'loading' && <LoadingState message="Loading employer applications..." />}
-        {loadState === 'error' && <ErrorState message={loadError} onRetry={retryLoading} />}
+        {loadState === 'loading' && <LoadingState message={t('applications.loadingEmployer', 'Loading employer applications...')} />}
+        {loadState === 'error' && <ErrorState message={
+          loadError === 'The list response was incomplete. Please try again.'
+            ? t('states.incompleteList', loadError)
+            : loadError
+        } onRetry={retryLoading} />}
         {loadState === 'ready' && successMessage && (
           <div className="mb-5 rounded-xl border border-[#b8dfc7] bg-[#f3fbf5] px-4 py-3 text-sm font-medium text-[#246340]" role="status">
-            {successMessage.startsWith('Hiring offer created')
-              ? <>Hiring offer created. <Link className="font-semibold underline" to="/employer/hirings">View hiring agreements</Link></>
+            {successMessage === t('applications.hiringCreated', 'Hiring offer created.')
+              ? <>{successMessage} <Link className="font-semibold underline" to="/employer/hirings">{t('applications.viewHiringAgreements', 'View hiring agreements')}</Link></>
               : successMessage}
           </div>
         )}
@@ -375,17 +382,21 @@ export function EmployerApplicationsPage() {
         )}
         {loadState === 'ready' && jobs.length === 0 && (
           <EmptyState
-            title="No jobs posted yet"
-            description="Post a job to start receiving applications from workers."
-            action={<Link className="profile-secondary-button" to="/jobs/new">Post a job</Link>}
+            title={t('applications.noJobsPosted', 'No jobs posted yet')}
+            description={t('applications.postToReceive', 'Post a job to start receiving applications from workers.')}
+            action={<Link className="profile-secondary-button" to="/jobs/new">{t('navigation.postJob', 'Post a job')}</Link>}
           />
         )}
         {loadState === 'ready' && jobs.length > 0 && visibleApplications.length === 0 && (
           <EmptyState
-            title={applications.length === 0 ? 'No applications yet' : `No ${statusFilter} applications`}
+            title={applications.length === 0
+              ? t('applications.noApplications', 'No applications yet')
+              : t('applications.noStatusApplications', 'No {{status}} applications')
+                .replace('{{status}}', t(`status.${statusFilter.toLowerCase()}`, statusFilter))}
             description={applications.length === 0
-              ? `Applications for ${selectedJob?.title ?? 'this job'} will appear here.`
-              : 'There are no applications with this status for the selected job.'}
+              ? t('applications.applicationsForJob', 'Applications for {{title}} will appear here.')
+                .replace('{{title}}', selectedJob?.title ?? t('jobs.thisJob', 'this job'))
+              : t('applications.noApplicationsForStatus', 'There are no applications with this status for the selected job.')}
             action={applications.length > 0 && statusFilter !== 'all'
               ? (
                 <button
@@ -393,7 +404,7 @@ export function EmployerApplicationsPage() {
                   type="button"
                   onClick={() => setStatusFilter('all')}
                 >
-                  View all applications
+                  {t('applications.viewAll', 'View all applications')}
                 </button>
               )
               : null}
@@ -450,10 +461,16 @@ export function EmployerApplicationsPage() {
 
       <ConfirmationDialog
         isOpen={Boolean(pendingReviewApplication)}
-        title={reviewAction?.decision === APPLICATION_STATUS.ACCEPTED ? 'Accept this application?' : 'Reject this application?'}
-        message={`Are you sure you want to ${reviewAction?.decision === APPLICATION_STATUS.ACCEPTED ? 'accept' : 'reject'} this application?`}
-        confirmLabel={reviewAction?.decision === APPLICATION_STATUS.ACCEPTED ? 'Accept application' : 'Reject application'}
-        cancelLabel="Cancel"
+        title={reviewAction?.decision === APPLICATION_STATUS.ACCEPTED
+          ? t('applications.acceptTitle', 'Accept this application?')
+          : t('applications.rejectTitle', 'Reject this application?')}
+        message={reviewAction?.decision === APPLICATION_STATUS.ACCEPTED
+          ? t('applications.acceptMessage', 'Are you sure you want to accept this application?')
+          : t('applications.rejectMessage', 'Are you sure you want to reject this application?')}
+        confirmLabel={reviewAction?.decision === APPLICATION_STATUS.ACCEPTED
+          ? t('applications.accept', 'Accept application')
+          : t('applications.reject', 'Reject application')}
+        cancelLabel={t('common.cancel', 'Cancel')}
         variant={reviewAction?.decision === APPLICATION_STATUS.REJECTED ? 'danger' : 'primary'}
         isLoading={isReviewing}
         onConfirm={confirmReview}
