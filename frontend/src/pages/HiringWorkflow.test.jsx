@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { HiringOfferForm } from '../components/hirings/HiringOfferForm.jsx';
+import { HiringNegotiation } from '../components/hirings/HiringNegotiation.jsx';
 import { EmployerApplicationsPage } from './EmployerApplicationsPage.jsx';
 import { EmployerHiringsPage } from './EmployerHiringsPage.jsx';
 import { EmployerInvitationsPage } from './EmployerInvitationsPage.jsx';
@@ -15,6 +16,9 @@ const mocks = vi.hoisted(() => ({
   getHiringById: vi.fn(),
   respondToHiring: vi.fn(),
   updateHiringStatus: vi.fn(),
+  getNegotiationHistory: vi.fn(),
+  submitCounteroffer: vi.fn(),
+  respondToNegotiationOffer: vi.fn(),
   listMine: vi.fn(),
   listForRequirement: vi.fn(),
   listSent: vi.fn(),
@@ -31,6 +35,9 @@ vi.mock('../services/hirings.js', () => ({
   getHiringById: mocks.getHiringById,
   respondToHiring: mocks.respondToHiring,
   updateHiringStatus: mocks.updateHiringStatus,
+  getNegotiationHistory: mocks.getNegotiationHistory,
+  submitCounteroffer: mocks.submitCounteroffer,
+  respondToNegotiationOffer: mocks.respondToNegotiationOffer,
 }));
 vi.mock('../services/jobs.js', () => ({
   jobsApi: { listMine: mocks.listMine },
@@ -100,6 +107,15 @@ function setOfferFields({
   fireEvent.change(screen.getByLabelText('Compensation Type'), {
     target: { value: type },
   });
+  fireEvent.change(screen.getByLabelText('Job Duration'), {
+    target: { value: '10 days' },
+  });
+  fireEvent.change(screen.getByLabelText('Working Hours'), {
+    target: { value: '9 AM - 5 PM' },
+  });
+  fireEvent.change(screen.getByLabelText('Weekly Off'), {
+    target: { value: 'Sunday' },
+  });
   fireEvent.change(screen.getByLabelText('Start Date'), {
     target: { value: startDate },
   });
@@ -116,6 +132,7 @@ beforeEach(() => {
   });
   mocks.getEmployerHirings.mockResolvedValue({ data: [], meta: { totalPages: 1 } });
   mocks.getWorkerHirings.mockResolvedValue({ data: [], meta: { totalPages: 1 } });
+  mocks.getNegotiationHistory.mockResolvedValue({ offers: [] });
 });
 
 afterEach(cleanup);
@@ -154,6 +171,15 @@ describe('HiringOfferForm', () => {
 
     fireEvent.change(screen.getByLabelText('Compensation Type'), {
       target: { value: 'Hourly' },
+    });
+    fireEvent.change(screen.getByLabelText('Job Duration'), {
+      target: { value: '10 days' },
+    });
+    fireEvent.change(screen.getByLabelText('Working Hours'), {
+      target: { value: '9 AM - 5 PM' },
+    });
+    fireEvent.change(screen.getByLabelText('Weekly Off'), {
+      target: { value: 'Sunday' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Create hiring offer' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Choose a valid start date.');
@@ -194,7 +220,7 @@ describe('HiringOfferForm', () => {
       startDate: '2026-02-01',
       endDate: '2026-02-10',
     });
-    fireEvent.change(screen.getByLabelText('Work Duration (optional)'), {
+    fireEvent.change(screen.getByLabelText('Job Duration'), {
       target: { value: '10 days' },
     });
     fireEvent.change(screen.getByLabelText('Additional Terms (optional)'), {
@@ -212,6 +238,8 @@ describe('HiringOfferForm', () => {
         compensationAmount: 725.5,
         compensationType: 'Hourly',
         workDuration: '10 days',
+        workingHours: '9 AM - 5 PM',
+        weeklyOff: 'Sunday',
         startDate: '2026-02-01',
         endDate: '2026-02-10',
         terms: 'Bring tools.',
@@ -219,6 +247,58 @@ describe('HiringOfferForm', () => {
     });
     expect(onSuccess).toHaveBeenCalledWith(created);
     expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe('HiringNegotiation', () => {
+  it('shows the offer history and submits a recipient counteroffer', async () => {
+    mocks.getNegotiationHistory.mockResolvedValue({
+      offers: [{
+        _id: 'offer-initial',
+        proposedByRole: 'employer',
+        proposedBy: { name: 'Local Employer' },
+        compensationAmount: 500,
+        compensationType: 'Daily',
+        workingHours: '9 AM - 5 PM',
+        weeklyOff: 'Sunday',
+        jobDuration: '2 weeks',
+        startDate: '2026-02-01T00:00:00.000Z',
+        additionalTerms: 'Bring tools.',
+        status: 'Pending',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      }],
+    });
+    mocks.submitCounteroffer.mockResolvedValue({ _id: 'offer-counter' });
+    const onUpdated = vi.fn();
+
+    render(
+      <HiringNegotiation
+        hiring={{ _id: 'hiring-1', status: 'Pending' }}
+        role="worker"
+        token={token}
+        onUpdated={onUpdated}
+      />,
+    );
+
+    expect(await screen.findByText('Local Employer · Initial offer')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Accept latest offer' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Compensation amount'), {
+      target: { value: '650' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit counteroffer' }));
+
+    await waitFor(() => {
+      expect(mocks.submitCounteroffer).toHaveBeenCalledWith(token, 'hiring-1', {
+        compensationAmount: 650,
+        compensationType: 'Daily',
+        workingHours: '9 AM - 5 PM',
+        weeklyOff: 'Sunday',
+        jobDuration: '2 weeks',
+        startDate: '2026-02-01',
+        additionalTerms: 'Bring tools.',
+      });
+    });
+    expect(onUpdated).toHaveBeenCalledOnce();
   });
 });
 
