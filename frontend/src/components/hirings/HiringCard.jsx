@@ -7,6 +7,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatCompensation } from '../../services/hirings.js';
+import StartChatLink from '../chat/StartChatLink.jsx';
 import { HiringStatusBadge } from '../status/HiringStatusBadge.jsx';
 
 const TERMINAL_STATUSES = new Set(['Rejected', 'Completed', 'Cancelled']);
@@ -196,6 +197,9 @@ export function HiringCard({
           >
             <Eye size={16} aria-hidden="true" /> View details
           </button>
+          {!isTerminal && (
+            <StartChatLink contextType="hiring" contextId={hiringId} />
+          )}
 
           {canRespond && (
             <>

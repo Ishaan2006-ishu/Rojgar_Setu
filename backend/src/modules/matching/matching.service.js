@@ -106,7 +106,9 @@ export async function listMatchedJobs(user, { page, limit }) {
 
   const requirements = await Requirement.find({
     status: REQUIREMENT_STATUS.OPEN,
-    occupation: { $regex: `^${escapeRegex(worker.occupation)}$`, $options: 'i' },
+    occupation: {
+      $regex: new RegExp(`^${escapeRegex(worker.occupation)}$`, 'i'),
+    },
     vacanciesFilled: { $exists: true },
     vacanciesTotal: { $exists: true },
     $expr: { $lt: ['$vacanciesFilled', '$vacanciesTotal'] },
@@ -148,8 +150,7 @@ export async function listMatchedWorkers(user, jobId, { page, limit }) {
   const workers = await WorkerProfile.find({
     profileStatus: 'active',
     occupation: {
-      $regex: `^${escapeRegex(requirement.occupation)}$`,
-      $options: 'i',
+      $regex: new RegExp(`^${escapeRegex(requirement.occupation)}$`, 'i'),
     },
   })
     .select(matchableWorkerFields)

@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ApplicationCard from './ApplicationCard.jsx';
 import ApplicationDetailsModal from './ApplicationDetailsModal.jsx';
@@ -54,6 +55,7 @@ describe('application components', () => {
         onReject={onReject}
         onViewDetails={vi.fn()}
       />,
+      { wrapper: MemoryRouter },
     );
 
     expect(screen.getByText('5 years experience')).toBeInTheDocument();
