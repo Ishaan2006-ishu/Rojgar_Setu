@@ -7,6 +7,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { INVITATION_STATUS } from '../../services/invitations.js';
+import { useLanguage } from '../../i18n/useLanguage.js';
 import StartChatLink from '../chat/StartChatLink.jsx';
 import ConfirmationDialog from '../common/ConfirmationDialog.jsx';
 import InvitationStatusBadge from '../status/InvitationStatusBadge.jsx';
@@ -28,11 +29,11 @@ function nameOf(profile) {
     ?? '';
 }
 
-function formatDate(value) {
-  if (!value) return 'Date unavailable';
+function formatDate(value, t) {
+  if (!value) return t('states.dateUnavailable', 'Date unavailable');
   const date = new Date(value);
   return Number.isNaN(date.getTime())
-    ? 'Date unavailable'
+    ? t('states.dateUnavailable', 'Date unavailable')
     : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date);
 }
 
@@ -69,6 +70,7 @@ export default function InvitationCard({
   onInitiateHiring,
   hasHiring = false,
 }) {
+  const { t } = useLanguage();
   const [confirmationAction, setConfirmationAction] = useState(null);
   const requirement = isRecord(invitation?.requirement)
     ? invitation.requirement
@@ -79,14 +81,19 @@ export default function InvitationCard({
     ?? (isRecord(invitation?.workerProfile) ? invitation.workerProfile : invitation?.worker);
   const isPending = invitation?.status === INVITATION_STATUS.PENDING;
   const canRespond = role === 'worker' && isPending;
-  const title = requirement?.title ?? invitation?.requirementTitle ?? 'Requirement details unavailable';
+  const title = requirement?.title ?? invitation?.requirementTitle
+    ?? t('invitations.detailsUnavailable', 'Requirement details unavailable');
   const personName = role === 'worker' ? nameOf(employer) : nameOf(worker);
-  const personLabel = role === 'worker' ? 'Employer' : 'Invited worker';
+  const personLabel = role === 'worker'
+    ? t('invitations.employer', 'Employer')
+    : t('invitations.invitedWorker', 'Invited worker');
   const occupation = role === 'worker' ? requirement?.occupation : worker?.occupation;
   const personLocation = role === 'worker'
     ? locationOf(employer?.location)
     : locationOf(worker?.location);
-  const dateLabel = role === 'worker' ? 'Received' : 'Sent';
+  const dateLabel = role === 'worker'
+    ? t('invitations.receivedDate', 'Received')
+    : t('invitations.sentDate', 'Sent');
 
   function requestDecision(action) {
     if (!canRespond || isProcessing || !(action === 'accept' ? onAccept : onReject)) return;
@@ -108,7 +115,9 @@ export default function InvitationCard({
           <div className="min-w-0">
             <p className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#458568]">
               <BriefcaseBusiness aria-hidden="true" className="h-4 w-4" />
-              {role === 'worker' ? 'Invitation received' : 'Invitation sent'}
+              {role === 'worker'
+                ? t('invitations.receivedLabel', 'Invitation received')
+                : t('invitations.sentLabel', 'Invitation sent')}
             </p>
             <h2 className="m-0 text-lg font-semibold tracking-tight text-[#18372e]">{title}</h2>
             {occupation && <p className="mb-0 mt-1 text-sm text-[#71817a]">{occupation}</p>}
@@ -122,7 +131,9 @@ export default function InvitationCard({
             <div className="min-w-0">
               <dt className="text-xs font-medium text-[#71817a]">{personLabel}</dt>
               <dd className="m-0 truncate font-semibold text-[#365248]">
-                {personName || (role === 'worker' ? 'Employer details unavailable' : 'Worker details unavailable')}
+                {personName || (role === 'worker'
+                  ? t('invitations.employerUnavailable', 'Employer details unavailable')
+                  : t('invitations.workerUnavailable', 'Worker details unavailable'))}
               </dd>
               {role === 'worker' && employer?.businessCategory && (
                 <dd className="m-0 mt-0.5 text-xs text-[#71817a]">{employer.businessCategory}</dd>
@@ -134,7 +145,7 @@ export default function InvitationCard({
             <CalendarDays aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#458568]" />
             <div>
               <dt className="text-xs font-medium text-[#71817a]">{dateLabel}</dt>
-              <dd className="m-0 font-semibold text-[#365248]">{formatDate(invitation?.createdAt)}</dd>
+              <dd className="m-0 font-semibold text-[#365248]">{formatDate(invitation?.createdAt, t)}</dd>
             </div>
           </div>
         </dl>
@@ -151,7 +162,7 @@ export default function InvitationCard({
         {requirement?.workLocation && (
           <p className="mb-0 mt-4 flex items-center gap-2 text-xs text-[#71817a]">
             <MapPin aria-hidden="true" className="h-4 w-4 shrink-0 text-[#458568]" />
-            {locationOf(requirement.workLocation) || 'Location not specified'}
+            {locationOf(requirement.workLocation) || t('invitations.locationUnavailable', 'Location not specified')}
           </p>
         )}
 
@@ -162,13 +173,13 @@ export default function InvitationCard({
               onClick={() => requestDecision('accept')}
               disabled={isProcessing || !onAccept}
             >
-              Accept
+              {t('invitations.accept', 'Accept')}
             </ActionButton>
             <ActionButton
               onClick={() => requestDecision('reject')}
               disabled={isProcessing || !onReject}
             >
-              Reject
+              {t('invitations.reject', 'Reject')}
             </ActionButton>
           </div>
         )}
@@ -184,7 +195,7 @@ export default function InvitationCard({
           <div className="mt-5 flex flex-wrap gap-2">
             {hasHiring ? (
               <p className="m-0 self-center text-sm font-semibold text-[#176345]" role="status">
-                Hiring offer already created
+                {t('invitations.offerAlreadyCreated', 'Hiring offer already created')}
               </p>
             ) : (
               <ActionButton
@@ -192,7 +203,7 @@ export default function InvitationCard({
                 onClick={() => onInitiateHiring?.(invitation)}
                 disabled={!onInitiateHiring}
               >
-                Initiate hiring
+                {t('invitations.initiateHiring', 'Initiate hiring')}
               </ActionButton>
             )}
           </div>
@@ -201,14 +212,18 @@ export default function InvitationCard({
 
       <ConfirmationDialog
         isOpen={Boolean(confirmationAction) && canRespond}
-        title={confirmationAction === 'accept' ? 'Accept this invitation?' : 'Reject this invitation?'}
+        title={confirmationAction === 'accept'
+          ? t('invitations.acceptTitle', 'Accept this invitation?')
+          : t('invitations.rejectTitle', 'Reject this invitation?')}
         message={
           confirmationAction === 'accept'
-            ? `Accept the invitation for ${title}?`
-            : `Reject the invitation for ${title}?`
+            ? t('invitations.acceptMessage', 'Accept the invitation for {{title}}?').replace('{{title}}', title)
+            : t('invitations.rejectMessage', 'Reject the invitation for {{title}}?').replace('{{title}}', title)
         }
-        confirmLabel={confirmationAction === 'accept' ? 'Accept invitation' : 'Reject invitation'}
-        cancelLabel="Keep invitation"
+        confirmLabel={confirmationAction === 'accept'
+          ? t('invitations.acceptInvitation', 'Accept invitation')
+          : t('invitations.rejectInvitation', 'Reject invitation')}
+        cancelLabel={t('invitations.keepInvitation', 'Keep invitation')}
         variant={confirmationAction === 'accept' ? 'primary' : 'danger'}
         isLoading={isProcessing}
         onConfirm={confirmDecision}

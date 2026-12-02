@@ -3,6 +3,7 @@ import { ArrowLeft, BriefcaseBusiness, CheckCircle2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
+import { useLanguage } from '../i18n/useLanguage.js';
 import { HiringCard } from '../components/hirings/HiringCard.jsx';
 import { HiringDetailsModal } from '../components/hirings/HiringDetailsModal.jsx';
 import {
@@ -15,13 +16,24 @@ import {
 
 const STATUS_FILTERS = ['All', ...HIRING_STATUSES];
 
+function statusLabel(t, status) {
+  return status === 'All' ? t('common.all', 'All') : t(`status.${status.toLowerCase()}`, status);
+}
+
 function hiringId(hiring) {
   return hiring?._id ?? hiring?.id;
 }
 
-function LoadingState({ message = 'Loading hiring offers and agreements…' }) {
+function isHiringPage(result) {
+  return Array.isArray(result?.data)
+    && Number.isInteger(result?.meta?.totalPages)
+    && result.meta.totalPages >= 0;
+}
+
+function LoadingState({ message }) {
+  const { t } = useLanguage();
   return (
-    <div className="profile-skeleton" role="status" aria-label={message}>
+    <div className="profile-skeleton" role="status" aria-label={message ?? t('hirings.loadingWorkerHirings', 'Loading hiring offers and agreements…')}>
       <span />
       <span />
       <span />
@@ -30,11 +42,12 @@ function LoadingState({ message = 'Loading hiring offers and agreements…' }) {
 }
 
 function ErrorState({ message, onRetry }) {
+  const { t } = useLanguage();
   return (
     <div className="profile-load-error" role="alert">
       <p>{message}</p>
       <button className="profile-secondary-button" type="button" onClick={onRetry}>
-        Try again
+        {t('common.retry', 'Try again')}
       </button>
     </div>
   );
@@ -51,6 +64,7 @@ function EmptyState({ title, description, action }) {
 }
 
 function HiringPageHeader() {
+  const { t } = useLanguage();
   return (
     <header className="dashboard-header">
       <Link className="brand dashboard-brand" to="/dashboard">
@@ -59,15 +73,16 @@ function HiringPageHeader() {
         </span>
         <span className="brand-name">Rojgar Setu</span>
       </Link>
-      <nav className="job-nav" aria-label="Hiring navigation">
-        <Link to="/jobs">Browse jobs</Link>
-        <Link to="/dashboard">Dashboard</Link>
+      <nav className="job-nav" aria-label={t('navigation.hiringNavigation', 'Hiring navigation')}>
+        <Link to="/jobs">{t('navigation.jobs', 'Browse jobs')}</Link>
+        <Link to="/dashboard">{t('navigation.dashboard', 'Dashboard')}</Link>
       </nav>
     </header>
   );
 }
 
 export function WorkerHiringsPage() {
+  const { t } = useLanguage();
   const { token, user } = useAuth();
   const hasWorkerCapability = Boolean(user?.capabilities?.includes('worker'));
   const [hirings, setHirings] = useState([]);
@@ -76,6 +91,7 @@ export function WorkerHiringsPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [statusFilter, setStatusFilter] = useState('All');
   const [actionLoadingId, setActionLoadingId] = useState(null);
+  const actionInProgressRef = useRef(false);
   const [feedback, setFeedback] = useState(null);
   const [selectedHiring, setSelectedHiring] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
@@ -90,12 +106,18 @@ export function WorkerHiringsPage() {
       setLoadError('');
       try {
         const firstPage = await getWorkerHirings(token, { page: 1, limit: 50 });
-        const totalPages = Math.max(1, Number(firstPage.meta?.totalPages) || 1);
+        if (!isHiringPage(firstPage)) {
+          throw new Error(t('states.incompleteList', 'The list response was incomplete. Please try again.'));
+        }
+        const totalPages = firstPage.meta.totalPages;
         const remainingPages = await Promise.all(
           Array.from({ length: totalPages - 1 }, (_, index) =>
             getWorkerHirings(token, { page: index + 2, limit: 50 })),
         );
-        const records = [firstPage, ...remainingPages].flatMap((page) => page.data ?? []);
+        if (!remainingPages.every(isHiringPage)) {
+          throw new Error(t('states.incompleteList', 'The list response was incomplete. Please try again.'));
+        }
+        const records = [firstPage, ...remainingPages].flatMap((page) => page.data);
         if (active) {
           setHirings(records);
           setLoadError('');
@@ -103,7 +125,9 @@ export function WorkerHiringsPage() {
         }
       } catch (requestError) {
         if (active) {
-          setLoadError(getApiErrorMessage(requestError));
+          setLoadError(requestError.message === t('states.incompleteList', 'The list response was incomplete. Please try again.')
+            ? requestError.message
+            : getApiErrorMessage(requestError));
           setLoadState('error');
         }
       }
@@ -111,7 +135,7 @@ export function WorkerHiringsPage() {
 
     loadAllHirings();
     return () => { active = false; };
-  }, [hasWorkerCapability, reloadKey, token]);
+  }, [hasWorkerCapability, reloadKey, t, token]);
 
   async function viewDetails(hiring) {
     const requestId = ++detailsRequest.current;
@@ -147,10 +171,11 @@ export function WorkerHiringsPage() {
   }
 
   async function applyHiringUpdate(id, nextStatus, request) {
-    if (actionLoadingId) return;
+    if (actionInProgressRef.current || actionLoadingId) return;
     const original = hirings.find((item) => String(hiringId(item)) === String(id));
     if (!original) return;
 
+    actionInProgressRef.current = true;
     setFeedback(null);
     setActionLoadingId(id);
     setHirings((current) =>
@@ -174,10 +199,10 @@ export function WorkerHiringsPage() {
       setFeedback({
         type: 'success',
         message: nextStatus === 'Accepted'
-          ? 'Hiring offer accepted.'
+          ? t('hirings.offerAccepted', 'Hiring offer accepted.')
           : nextStatus === 'Rejected'
-            ? 'Hiring offer rejected.'
-            : 'Hiring agreement cancelled.',
+            ? t('hirings.offerRejected', 'Hiring offer rejected.')
+            : t('hirings.cancelled', 'Hiring agreement cancelled.'),
       });
     } catch (requestError) {
       setHirings((current) =>
@@ -187,6 +212,7 @@ export function WorkerHiringsPage() {
       );
       setFeedback({ type: 'error', message: getApiErrorMessage(requestError) });
     } finally {
+      actionInProgressRef.current = false;
       setActionLoadingId(null);
     }
   }
@@ -222,23 +248,23 @@ export function WorkerHiringsPage() {
       <HiringPageHeader />
       <section className="profile-content job-content">
         <Link className="profile-back-link" to="/dashboard">
-          <ArrowLeft size={15} aria-hidden="true" /> Dashboard
+          <ArrowLeft size={15} aria-hidden="true" /> {t('navigation.dashboard', 'Dashboard')}
         </Link>
 
         {!hasWorkerCapability ? (
           <EmptyState
-            title="Worker access required"
-            description="You need worker capability to view hiring offers and agreements."
-            action={<Link className="profile-secondary-button" to="/dashboard">Return to dashboard</Link>}
+            title={t('hirings.workerAccessTitle', 'Worker access required')}
+            description={t('hirings.workerAccessDescription', 'You need worker capability to view hiring offers and agreements.')}
+            action={<Link className="profile-secondary-button" to="/dashboard">{t('hirings.returnDashboard', 'Return to dashboard')}</Link>}
           />
         ) : (
           <>
             <div className="job-page-title">
               <div>
-                <p className="form-eyebrow">For workers</p>
-                <h1>Hiring offers and agreements</h1>
+                <p className="form-eyebrow">{t('hirings.forWorkers', 'For workers')}</p>
+                <h1>{t('hirings.workerOffersTitle', 'Hiring offers and agreements')}</h1>
                 <p className="dashboard-description">
-                  Review offers and keep track of your work agreements.
+                  {t('hirings.workerDescription', 'Review offers and keep track of your work agreements.')}
                 </p>
               </div>
             </div>
@@ -253,28 +279,28 @@ export function WorkerHiringsPage() {
               </div>
             )}
 
-            <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Hiring summary">
+            <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label={t('hirings.summary', 'Hiring summary')}>
               <div className="dashboard-card">
                 <div>
-                  <p className="m-0 text-xs font-semibold uppercase tracking-wide text-[#71817a]">Received pending offers</p>
+                  <p className="m-0 text-xs font-semibold uppercase tracking-wide text-[#71817a]">{t('hirings.receivedPendingOffers', 'Received pending offers')}</p>
                   <p className="m-0 mt-2 text-2xl font-bold text-[#8a5a08]">{counts.pending}</p>
                 </div>
               </div>
               <div className="dashboard-card">
                 <div>
-                  <p className="m-0 text-xs font-semibold uppercase tracking-wide text-[#71817a]">Accepted</p>
+                  <p className="m-0 text-xs font-semibold uppercase tracking-wide text-[#71817a]">{t('hirings.accepted', 'Accepted')}</p>
                   <p className="m-0 mt-2 text-2xl font-bold text-[#2563a6]">{counts.accepted}</p>
                 </div>
               </div>
               <div className="dashboard-card">
                 <div>
-                  <p className="m-0 text-xs font-semibold uppercase tracking-wide text-[#71817a]">Active agreements</p>
+                  <p className="m-0 text-xs font-semibold uppercase tracking-wide text-[#71817a]">{t('hirings.activeAgreements', 'Active agreements')}</p>
                   <p className="m-0 mt-2 text-2xl font-bold text-[#176345]">{counts.active}</p>
                 </div>
               </div>
               <div className="dashboard-card">
                 <div>
-                  <p className="m-0 text-xs font-semibold uppercase tracking-wide text-[#71817a]">Completed</p>
+                  <p className="m-0 text-xs font-semibold uppercase tracking-wide text-[#71817a]">{t('hirings.completed', 'Completed')}</p>
                   <p className="m-0 mt-2 text-2xl font-bold text-[#514a8c]">{counts.completed}</p>
                 </div>
               </div>
@@ -283,7 +309,7 @@ export function WorkerHiringsPage() {
             <div
               className="mt-6 flex flex-wrap gap-2"
               role="tablist"
-              aria-label="Filter hiring offers by status"
+              aria-label={t('hirings.filterOffers', 'Filter hiring offers by status')}
             >
               {STATUS_FILTERS.map((status) => {
                 const isSelected = statusFilter === status;
@@ -300,7 +326,7 @@ export function WorkerHiringsPage() {
                     }`}
                     onClick={() => setStatusFilter(status)}
                   >
-                    {status}
+                    {statusLabel(t, status)}
                   </button>
                 );
               })}
@@ -316,21 +342,22 @@ export function WorkerHiringsPage() {
               )}
               {loadState === 'ready' && hirings.length === 0 && (
                 <EmptyState
-                  title="No hiring offers or agreements yet"
-                  description="Offers from employers will appear here when they’re ready for your response."
+                  title={t('hirings.noOffers', 'No hiring offers or agreements yet')}
+                  description={t('hirings.noOffersDescription', 'Offers from employers will appear here when they’re ready for your response.')}
                 />
               )}
               {loadState === 'ready' && hirings.length > 0 && visibleHirings.length === 0 && (
                 <EmptyState
-                  title={`No ${statusFilter.toLowerCase()} offers or agreements`}
-                  description="Choose another status filter to see more agreements."
+                  title={t('hirings.noStatusOffers', 'No {{status}} offers or agreements')
+                    .replace('{{status}}', statusLabel(t, statusFilter).toLowerCase())}
+                  description={t('hirings.chooseOtherFilter', 'Choose another status filter to see more agreements.')}
                   action={
                     <button
                       className="profile-secondary-button"
                       type="button"
                       onClick={() => setStatusFilter('All')}
                     >
-                      Show all agreements
+                      {t('hirings.showAll', 'Show all agreements')}
                     </button>
                   }
                 />
@@ -354,7 +381,7 @@ export function WorkerHiringsPage() {
 
             {detailsLoading && (
               <p className="profile-account-note" role="status">
-                Loading complete agreement details…
+                {t('hirings.loadingDetails', 'Loading complete agreement details…')}
               </p>
             )}
             {selectedHiring && (

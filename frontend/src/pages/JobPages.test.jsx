@@ -4,6 +4,7 @@ import { AuthContext } from '../auth/auth-context.js';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { applicationsApi } from '../services/applications.js';
 import { jobsApi } from '../services/jobs.js';
+import { getDiscoverableJob } from '../api/discovery.js';
 import {
   EmployerJobsPage,
   JobDetailsPage,
@@ -26,6 +27,9 @@ vi.mock('../services/jobs.js', () => ({
     update: vi.fn(),
     close: vi.fn(),
   },
+}));
+vi.mock('../api/discovery.js', () => ({
+  getDiscoverableJob: vi.fn(),
 }));
 
 const requirement = {
@@ -219,6 +223,27 @@ describe('job pages', () => {
     expect(document.querySelector('.job-card .pricing-open_to_offers')).toHaveTextContent('Open to offers');
     expect(document.querySelector('.job-card .pricing-negotiable')).toHaveTextContent('Negotiable');
     expect(screen.getAllByText('Central, Pune')).toHaveLength(3);
+  });
+
+  it('uses the discovery detail route for jobs opened from discovery search', async () => {
+    getDiscoverableJob.mockResolvedValue(requirement);
+
+    renderPage(
+      <Routes>
+        <Route path="/jobs/:id" element={<JobDetailsPage />} />
+      </Routes>,
+      {
+      capabilities: ['worker'],
+      initialEntries: [{
+        pathname: '/jobs/requirement-1',
+        state: { source: 'job-discovery' },
+      }],
+      },
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Paint community hall' })).toBeInTheDocument();
+    expect(getDiscoverableJob).toHaveBeenCalledWith('access-token', 'requirement-1');
+    expect(jobsApi.getById).not.toHaveBeenCalled();
   });
 
   it('hides employer job links and pages from worker-only accounts', async () => {

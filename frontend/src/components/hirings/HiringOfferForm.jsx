@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle, X } from 'lucide-react';
 import { getApiErrorMessage } from '../../api/auth.js';
 import { useAuth } from '../../auth/useAuth.js';
+import { useLanguage } from '../../i18n/useLanguage.js';
 import { COMPENSATION_TYPES, createHiring } from '../../services/hirings.js';
 
 function emptyForm(defaultTitle = '') {
@@ -19,11 +20,11 @@ function emptyForm(defaultTitle = '') {
 }
 
 function validateForm(form, workerId, applicationId, invitationId) {
-  if (!workerId) return 'Select a worker before creating a hiring offer.';
+  if (!workerId) return 'validation.hiringWorker';
   if (!applicationId && !invitationId) {
-    return 'A hiring offer must be linked to an accepted application or invitation.';
+    return 'validation.hiringLink';
   }
-  if (!form.title.trim()) return 'Enter a job or service title.';
+  if (!form.title.trim()) return 'validation.hiringTitle';
 
   const amount = Number(form.compensationAmount);
   if (
@@ -31,16 +32,16 @@ function validateForm(form, workerId, applicationId, invitationId) {
     || !Number.isFinite(amount)
     || amount <= 0
   ) {
-    return 'Compensation amount must be greater than 0.';
+    return 'validation.hiringAmount';
   }
   if (!COMPENSATION_TYPES.includes(form.compensationType)) {
-    return 'Choose a compensation type.';
+    return 'validation.hiringType';
   }
-  if (!form.workDuration.trim()) return 'Enter the job duration.';
-  if (!form.workingHours.trim()) return 'Enter the working hours.';
-  if (!form.weeklyOff.trim()) return 'Enter the weekly off.';
+  if (!form.workDuration.trim()) return 'validation.hiringDuration';
+  if (!form.workingHours.trim()) return 'validation.hiringHours';
+  if (!form.weeklyOff.trim()) return 'validation.hiringWeeklyOff';
   if (!form.startDate || Number.isNaN(new Date(form.startDate).getTime())) {
-    return 'Choose a valid start date.';
+    return 'validation.hiringStartDate';
   }
   if (
     form.endDate
@@ -49,17 +50,23 @@ function validateForm(form, workerId, applicationId, invitationId) {
       || form.endDate < form.startDate
     )
   ) {
-    return 'End date must be on or after the start date.';
+    return 'validation.hiringEndDate';
   }
   return '';
 }
 
 function backendErrorMessage(error) {
-  const details = error.response?.data?.error?.details;
-  if (Array.isArray(details) && details.length) {
-    return `${getApiErrorMessage(error)} ${details
-      .map(({ field, message }) => `${field}: ${message}`)
-      .join(' ')}`;
+  const details = error?.response?.data?.error?.details;
+  if (Array.isArray(details)) {
+    const messages = details
+      .filter((detail) => detail && typeof detail === 'object')
+      .map((detail) => [detail.field, detail.message]
+        .filter((value) => typeof value === 'string' && value.trim())
+        .join(': '))
+      .filter(Boolean);
+    if (messages.length) {
+      return `${getApiErrorMessage(error)} ${messages.join(' ')}`;
+    }
   }
   return getApiErrorMessage(error);
 }
@@ -92,9 +99,11 @@ function HiringOfferDialog({
   onSuccess,
 }) {
   const { token } = useAuth();
+  const { t } = useLanguage();
   const [form, setForm] = useState(() => emptyForm(defaultTitle));
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submissionInProgressRef = useRef(false);
   const workerId = worker?.id ?? worker?._id;
 
   useEffect(() => {
@@ -116,11 +125,12 @@ function HiringOfferDialog({
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (submissionInProgressRef.current) return;
     setError('');
 
     const validationMessage = validateForm(form, workerId, applicationId, invitationId);
     if (validationMessage) {
-      setError(validationMessage);
+      setError(t(validationMessage));
       return;
     }
 
@@ -140,19 +150,18 @@ function HiringOfferDialog({
       ...(form.terms.trim() && { terms: form.terms.trim() }),
     };
 
+    submissionInProgressRef.current = true;
     setIsSubmitting(true);
-    let createdHiring;
     try {
-      createdHiring = await createHiring(token, payload);
+      const createdHiring = await createHiring(token, payload);
+      onSuccess?.(createdHiring);
+      onClose();
     } catch (requestError) {
       setError(backendErrorMessage(requestError));
+    } finally {
+      submissionInProgressRef.current = false;
       setIsSubmitting(false);
-      return;
     }
-
-    setIsSubmitting(false);
-    onSuccess?.(createdHiring);
-    onClose();
   }
 
   return (
@@ -172,17 +181,17 @@ function HiringOfferDialog({
         <form className="job-form" onSubmit={handleSubmit} noValidate>
           <header className="flex items-start justify-between gap-4">
             <div>
-              <p className="form-eyebrow">Hiring offer</p>
+              <p className="form-eyebrow">{t('hirings.offers', 'Hiring offer')}</p>
               <h2 id="hiring-offer-title" className="m-0 text-xl font-bold tracking-tight text-[#18372e] sm:text-2xl">
-                Create offer for {workerName}
+                {t('hirings.formTitle', 'Create offer for {{worker}}').replace('{{worker}}', workerName)}
               </h2>
               <p id="hiring-offer-description" className="mt-2 text-sm leading-6 text-[#71817a]">
-                Set the terms for this work agreement.
+                {t('hirings.formDescription', 'Set the terms for this work agreement.')}
               </p>
             </div>
             <button
               type="button"
-              aria-label="Close hiring offer form"
+              aria-label={t('hirings.closeForm', 'Close hiring offer form')}
               className="profile-secondary-button !w-10 !min-w-10 !px-0"
               disabled={isSubmitting}
               onClick={onClose}
@@ -195,7 +204,7 @@ function HiringOfferDialog({
 
           <div className="profile-field-grid">
             <label className="profile-field col-span-full" htmlFor="hiring-title">
-              <span>Job / Service Title</span>
+              <span>{t('hirings.jobServiceTitle', 'Job / Service Title')}</span>
               <input
                 id="hiring-title"
                 name="title"
@@ -207,7 +216,7 @@ function HiringOfferDialog({
             </label>
 
             <label className="profile-field" htmlFor="hiring-amount">
-              <span>Compensation Amount</span>
+              <span>{t('hirings.compensationAmount', 'Compensation Amount')}</span>
               <input
                 id="hiring-amount"
                 name="compensationAmount"
@@ -221,7 +230,7 @@ function HiringOfferDialog({
             </label>
 
             <label className="profile-field" htmlFor="hiring-compensation-type">
-              <span>Compensation Type</span>
+              <span>{t('hirings.compensationType', 'Compensation Type')}</span>
               <select
                 id="hiring-compensation-type"
                 name="compensationType"
@@ -229,7 +238,7 @@ function HiringOfferDialog({
                 onChange={handleChange}
                 required
               >
-                <option value="" disabled>Select a type</option>
+                <option value="" disabled>{t('hirings.selectType', 'Select a type')}</option>
                 {COMPENSATION_TYPES.map((type) => (
                   <option key={type} value={type}>{type}</option>
                 ))}
@@ -237,43 +246,43 @@ function HiringOfferDialog({
             </label>
 
             <label className="profile-field" htmlFor="hiring-work-duration">
-              <span>Job Duration</span>
+              <span>{t('hirings.jobDuration', 'Job Duration')}</span>
               <input
                 id="hiring-work-duration"
                 name="workDuration"
                 value={form.workDuration}
                 onChange={handleChange}
-                placeholder="e.g. 2 weeks, 3 months"
+                placeholder={t('hirings.durationPlaceholder', 'e.g. 2 weeks, 3 months')}
                 required
               />
             </label>
 
             <label className="profile-field" htmlFor="hiring-working-hours">
-              <span>Working Hours</span>
+              <span>{t('hirings.workingHours', 'Working Hours')}</span>
               <input
                 id="hiring-working-hours"
                 name="workingHours"
                 value={form.workingHours}
                 onChange={handleChange}
-                placeholder="e.g. 9 AM - 5 PM"
+                placeholder={t('hirings.hoursPlaceholder', 'e.g. 9 AM - 5 PM')}
                 required
               />
             </label>
 
             <label className="profile-field" htmlFor="hiring-weekly-off">
-              <span>Weekly Off</span>
+              <span>{t('hirings.weeklyOff', 'Weekly Off')}</span>
               <input
                 id="hiring-weekly-off"
                 name="weeklyOff"
                 value={form.weeklyOff}
                 onChange={handleChange}
-                placeholder="e.g. Sunday"
+                placeholder={t('hirings.weeklyOffPlaceholder', 'e.g. Sunday')}
                 required
               />
             </label>
 
             <label className="profile-field" htmlFor="hiring-start-date">
-              <span>Start Date</span>
+              <span>{t('hirings.startDate', 'Start Date')}</span>
               <input
                 id="hiring-start-date"
                 name="startDate"
@@ -285,7 +294,7 @@ function HiringOfferDialog({
             </label>
 
             <label className="profile-field" htmlFor="hiring-end-date">
-              <span>End Date <small>(optional)</small></span>
+              <span>{t('hirings.endDateOptional', 'End Date')} <small>({t('common.optional', 'optional')})</small></span>
               <input
                 id="hiring-end-date"
                 name="endDate"
@@ -297,7 +306,7 @@ function HiringOfferDialog({
             </label>
 
             <label className="profile-field col-span-full" htmlFor="hiring-terms">
-              <span>Additional Terms <small>(optional)</small></span>
+              <span>{t('hirings.additionalTerms', 'Additional Terms')} <small>({t('common.optional', 'optional')})</small></span>
               <textarea
                 id="hiring-terms"
                 name="terms"
@@ -315,11 +324,13 @@ function HiringOfferDialog({
               onClick={onClose}
               disabled={isSubmitting}
             >
-              Cancel
+              {t('common.cancel', 'Cancel')}
             </button>
             <button className="submit-button" type="submit" disabled={isSubmitting}>
               {isSubmitting && <LoaderCircle className="job-spinner" size={17} />}
-              {isSubmitting ? 'Creating offer…' : 'Create hiring offer'}
+              {isSubmitting
+                ? t('hirings.creatingOffer', 'Creating offer…')
+                : t('hirings.createOffer', 'Create hiring offer')}
             </button>
           </div>
         </form>

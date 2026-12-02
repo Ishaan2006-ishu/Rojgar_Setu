@@ -3,6 +3,7 @@ import { ArrowLeft, BriefcaseBusiness, MessageCircle, Send } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
+import { useLanguage } from '../i18n/useLanguage.js';
 import {
   getConversation,
   getConversationMessages,
@@ -60,33 +61,36 @@ function ConversationList({
   onRetry,
   isHiddenOnMobile,
 }) {
+  const { t } = useLanguage();
   return (
     <aside className={`w-full shrink-0 border-r border-[#e3ebe5] bg-white md:w-80 ${isHiddenOnMobile ? 'hidden md:block' : ''}`}>
       <div className="border-b border-[#e5ece7] p-5">
-        <p className="form-eyebrow">Private messages</p>
-        <h1 className="m-0 text-xl font-bold text-[#18372e]">Conversations</h1>
+        <p className="form-eyebrow">{t('chat.privateMessages', 'Private messages')}</p>
+        <h1 className="m-0 text-xl font-bold text-[#18372e]">{t('chat.conversations', 'Conversations')}</h1>
       </div>
-      {loading && <p className="p-5 text-sm text-[#71817a]" role="status">Loading conversations…</p>}
+      {loading && <p className="p-5 text-sm text-[#71817a]" role="status">{t('chat.loadingConversations', 'Loading conversations…')}</p>}
       {error && (
         <div className="p-5 text-sm text-[#9b3434]" role="alert">
           <p>{error}</p>
-          <button type="button" className="profile-secondary-button" onClick={onRetry}>Try again</button>
+          <button type="button" className="profile-secondary-button" onClick={onRetry}>{t('chat.tryAgain', 'Try again')}</button>
         </div>
       )}
       {!loading && !error && conversations.length === 0 && (
         <div className="p-6 text-center">
           <MessageCircle className="mx-auto text-[#458568]" size={28} aria-hidden="true" />
-          <p className="mt-3 text-sm font-semibold text-[#365248]">No conversations yet</p>
+          <p className="mt-3 text-sm font-semibold text-[#365248]">{t('chat.noConversations', 'No conversations yet')}</p>
           <p className="text-sm leading-6 text-[#71817a]">
-            A private chat becomes available when an application or hiring offer is accepted.
+            {t('chat.conversationAvailable', 'A private chat becomes available when an application or hiring offer is accepted.')}
           </p>
         </div>
       )}
-      <nav aria-label="Conversations" className="divide-y divide-[#edf1ee]">
+      <nav aria-label={t('chat.conversations', 'Conversations')} className="divide-y divide-[#edf1ee]">
         {conversations.map((conversation) => {
           const other = counterpart(conversation, userId);
           const conversationId = idOf(conversation);
-          const title = conversation.hiringId?.title ?? conversation.requirementId?.title ?? 'Work conversation';
+          const title = conversation.hiringId?.title
+            ?? conversation.requirementId?.title
+            ?? t('chat.workConversation', 'Work conversation');
           return (
             <button
               key={conversationId}
@@ -101,10 +105,10 @@ function ConversationList({
                 {initials(other?.name)}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-bold text-[#244238]">{other?.name ?? 'Participant'}</span>
+                <span className="block truncate text-sm font-bold text-[#244238]">{other?.name ?? t('chat.participant', 'Participant')}</span>
                 <span className="mt-0.5 block truncate text-xs text-[#71817a]">{title}</span>
                 <span className="mt-1 block truncate text-xs text-[#53675d]">
-                  {conversation.lastMessagePreview || 'No messages yet'}
+                  {conversation.lastMessagePreview || t('chat.noMessages', 'No messages yet')}
                 </span>
               </span>
               <span className="shrink-0 text-[11px] text-[#829087]">
@@ -120,6 +124,7 @@ function ConversationList({
 
 export default function PrivateChatsPage() {
   const { token, user } = useAuth();
+  const { t } = useLanguage();
   const { conversationId } = useParams();
   const navigate = useNavigate();
   const userId = user?.id ?? user?._id;
@@ -308,7 +313,7 @@ export default function PrivateChatsPage() {
     : null;
   const jobTitle = activeConversation?.hiringId?.title
     ?? activeConversation?.requirementId?.title
-    ?? 'Work conversation';
+    ?? t('chat.workConversation', 'Work conversation');
 
   return (
     <main className="dashboard-page">
@@ -317,14 +322,14 @@ export default function PrivateChatsPage() {
           <span className="brand-mark"><BriefcaseBusiness size={20} strokeWidth={2.2} /></span>
           <span className="brand-name">Rojgar Setu</span>
         </Link>
-        <nav className="job-nav" aria-label="Private chat navigation">
-          <Link to="/dashboard">Dashboard</Link>
-          <Link aria-current="page" to="/chats">Messages</Link>
+        <nav className="job-nav" aria-label={t('chat.privateChatNavigation', 'Private chat navigation')}>
+          <Link to="/dashboard">{t('chat.dashboard', 'Dashboard')}</Link>
+          <Link aria-current="page" to="/chats">{t('navigation.messages', 'Messages')}</Link>
         </nav>
       </header>
       <section className="profile-content job-content">
         <Link className="profile-back-link" to="/dashboard">
-          <ArrowLeft size={15} aria-hidden="true" /> Dashboard
+          <ArrowLeft size={15} aria-hidden="true" /> {t('chat.dashboard', 'Dashboard')}
         </Link>
         <div className="mt-4 flex h-[min(74vh,760px)] min-h-[440px] overflow-hidden rounded-2xl border border-[#e3ebe5] bg-white shadow-sm">
           <ConversationList
@@ -343,14 +348,14 @@ export default function PrivateChatsPage() {
               <div className="grid flex-1 place-items-center p-8 text-center">
                 <div>
                   <MessageCircle className="mx-auto text-[#458568]" size={36} aria-hidden="true" />
-                  <h2 className="mt-4 text-lg font-bold text-[#244238]">Choose a conversation</h2>
+                  <h2 className="mt-4 text-lg font-bold text-[#244238]">{t('chat.chooseConversation', 'Choose a conversation')}</h2>
                   <p className="max-w-sm text-sm leading-6 text-[#71817a]">
-                    Accepted applications and hiring agreements open a private conversation between the participants.
+                    {t('chat.acceptedChatDescription', 'Accepted applications and hiring agreements open a private conversation between the participants.')}
                   </p>
                 </div>
               </div>
             ) : messageLoading && !activeConversation ? (
-              <p className="m-6 text-sm text-[#71817a]" role="status">Loading conversation…</p>
+              <p className="m-6 text-sm text-[#71817a]" role="status">{t('chat.loadingConversation', 'Loading conversation…')}</p>
             ) : messageError && !activeConversation ? (
               <div className="m-6 rounded-xl border border-[#f1c8c0] bg-[#fff7f5] p-4 text-sm text-[#8d352d]" role="alert">
                 <p>{messageError}</p>
@@ -359,14 +364,14 @@ export default function PrivateChatsPage() {
                   className="profile-secondary-button"
                   onClick={() => navigate('/chats')}
                 >
-                  Back to conversations
+                  {t('chat.backToConversations', 'Back to conversations')}
                 </button>
                 <button
                   type="button"
                   className="profile-secondary-button ml-2"
                   onClick={retryConversation}
                 >
-                  Retry
+                  {t('chat.retry', 'Retry')}
                 </button>
               </div>
             ) : (
@@ -376,7 +381,7 @@ export default function PrivateChatsPage() {
                     type="button"
                     className="profile-secondary-button !w-10 !min-w-10 !px-0 md:hidden"
                     onClick={() => navigate('/chats')}
-                    aria-label="Back to conversations"
+                    aria-label={t('chat.backToConversationsLabel', 'Back to conversations')}
                   >
                     <ArrowLeft size={17} />
                   </button>
@@ -401,13 +406,13 @@ export default function PrivateChatsPage() {
                         disabled={messageLoading}
                         onClick={loadEarlierMessages}
                       >
-                        Load earlier messages
+                        {t('chat.loadEarlier', 'Load earlier messages')}
                       </button>
                     </div>
                   )}
                   {!messageLoading && messages.length === 0 && (
                     <p className="py-12 text-center text-sm text-[#71817a]">
-                      No messages yet. Send a message to start the conversation.
+                      {t('chat.noMessagesToStart', 'No messages yet. Send a message to start the conversation.')}
                     </p>
                   )}
                   {messages.map((message) => {
@@ -437,20 +442,20 @@ export default function PrivateChatsPage() {
                 </div>
 
                 <form className="flex items-end gap-2 border-t border-[#e5ece7] bg-white p-3 sm:p-4" onSubmit={submitMessage}>
-                  <label className="sr-only" htmlFor="private-chat-message">Message</label>
+                  <label className="sr-only" htmlFor="private-chat-message">{t('chat.message', 'Message')}</label>
                   <textarea
                     id="private-chat-message"
                     className="min-h-11 max-h-32 flex-1 resize-y rounded-xl border border-[#dce5df] px-3 py-2.5 text-sm text-[#18372e] outline-none focus:border-[#4c9a73] focus:ring-2 focus:ring-[#4c9a73]/15"
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
                     maxLength={2000}
-                    placeholder="Write a message…"
+                    placeholder={t('chat.writeMessage', 'Write a message…')}
                     rows={1}
                   />
                   <button
                     type="submit"
                     className="submit-button !min-h-11 !w-11 !min-w-11 !px-0"
-                    aria-label="Send message"
+                    aria-label={t('chat.sendMessage', 'Send message')}
                     disabled={isSending || !draft.trim()}
                   >
                     <Send size={17} aria-hidden="true" />

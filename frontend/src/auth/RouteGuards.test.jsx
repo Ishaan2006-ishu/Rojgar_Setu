@@ -75,5 +75,13 @@ describe('capability routing and dashboard navigation', () => {
       'href',
       '/hirings',
     );
+    expect(screen.getByRole('link', { name: /Open jobs ranked by how well they match your profile/ })).toHaveAttribute(
+      'href',
+      '/jobs/recommended',
+    );
+    expect(screen.getByRole('link', { name: /Search open requirements by occupation, location, or keywords/ })).toHaveAttribute(
+      'href',
+      '/jobs/discover',
+    );
   });
 });

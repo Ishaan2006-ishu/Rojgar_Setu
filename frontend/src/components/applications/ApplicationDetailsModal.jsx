@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { APPLICATION_STATUS } from '../../services/applications.js';
+import { useLanguage } from '../../i18n/useLanguage.js';
 import ErrorState from '../common/ErrorState.jsx';
 import LoadingState from '../common/LoadingState.jsx';
 import ApplicationStatusBadge from '../status/ApplicationStatusBadge.jsx';
@@ -30,23 +31,23 @@ function nameOf(profile) {
     ?? '';
 }
 
-function formatDate(value, options = { dateStyle: 'medium', timeStyle: 'short' }) {
-  if (!value) return 'Not available';
+function formatDate(value, t, options = { dateStyle: 'medium', timeStyle: 'short' }) {
+  if (!value) return t('common.notAvailable', 'Not available');
   const date = new Date(value);
   return Number.isNaN(date.getTime())
-    ? 'Not available'
+    ? t('common.notAvailable', 'Not available')
     : new Intl.DateTimeFormat(undefined, options).format(date);
 }
 
-function locationOf(location) {
-  return [location?.area, location?.city].filter(Boolean).join(', ') || 'Not specified';
+function locationOf(location, t) {
+  return [location?.area, location?.city].filter(Boolean).join(', ') || t('common.notSpecified', 'Not specified');
 }
 
-function formatPricing(pricing) {
-  if (!pricing) return 'Not specified';
-  if (pricing.method === 'open_to_offers') return 'Open to offers';
-  if (pricing.method === 'negotiable') return 'Negotiable';
-  if (pricing.amount == null) return 'Compensation to discuss';
+function formatPricing(pricing, t) {
+  if (!pricing) return t('common.notSpecified', 'Not specified');
+  if (pricing.method === 'open_to_offers') return t('jobs.openToOffers', 'Open to offers');
+  if (pricing.method === 'negotiable') return t('jobs.negotiable', 'Negotiable');
+  if (pricing.amount == null) return t('jobs.compensationToDiscuss', 'Compensation to discuss');
 
   const amount = new Intl.NumberFormat(undefined, {
     style: 'currency',
@@ -124,6 +125,7 @@ export default function ApplicationDetailsModal({
   onReject,
   onWithdraw,
 }) {
+  const { t } = useLanguage();
   const closeButtonRef = useRef(null);
   const previouslyFocusedRef = useRef(null);
   const titleId = useId();
@@ -163,7 +165,7 @@ export default function ApplicationDetailsModal({
   const isPending = application.status === APPLICATION_STATUS.PENDING;
   const requirementTitle = requirement?.title
     ?? application.requirementTitle
-    ?? 'Requirement details unavailable';
+    ?? t('applications.detailsUnavailable', 'Requirement details unavailable');
   const employerName = nameOf(employer);
   const workerName = nameOf(worker);
   const location = requirement?.workLocation;
@@ -190,7 +192,9 @@ export default function ApplicationDetailsModal({
         <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[#e5ece7] bg-white/95 px-5 py-5 backdrop-blur sm:px-7">
           <div className="min-w-0">
             <p className="mb-1 text-xs font-bold uppercase tracking-wide text-[#458568]">
-              {role === 'employer' ? 'Application received' : 'Application details'}
+              {role === 'employer'
+                ? t('applications.receivedLabel', 'Application received')
+                : t('applications.details', 'Application details')}
             </p>
             <h2 id={titleId} className="m-0 text-xl font-semibold tracking-tight text-[#18372e] sm:text-2xl">
               {requirementTitle}
@@ -200,7 +204,7 @@ export default function ApplicationDetailsModal({
             <ApplicationStatusBadge status={application.status} />
             <button
               ref={closeButtonRef}
-              aria-label="Close application details"
+              aria-label={t('applications.closeDetails', 'Close application details')}
               className="grid h-9 w-9 place-items-center rounded-lg border border-[#dce5df] text-[#53675d] transition-colors hover:bg-[#f5f8f6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#458568]"
               type="button"
               onClick={() => onClose?.()}
@@ -217,19 +221,19 @@ export default function ApplicationDetailsModal({
           <section aria-labelledby={`${titleId}-requirement`}>
             <h3 id={`${titleId}-requirement`} className="mb-3 flex items-center gap-2 text-sm font-bold text-[#244238]">
               <BriefcaseBusiness aria-hidden="true" className="h-4 w-4 text-[#458568]" />
-              Job / requirement
+              {t('jobs.details', 'Job / requirement')}
             </h3>
             <dl className="grid gap-4 rounded-xl border border-[#e3ebe5] bg-[#f9fbf9] p-4 sm:grid-cols-2">
-              <Detail label="Occupation">{requirement?.occupation ?? application.occupation ?? 'Not specified'}</Detail>
-              <Detail label="Work location" icon={MapPin}>{locationOf(location)}</Detail>
+              <Detail label={t('applications.occupation', 'Occupation')}>{requirement?.occupation ?? application.occupation ?? t('common.notSpecified', 'Not specified')}</Detail>
+              <Detail label={t('applications.workLocation', 'Work location')} icon={MapPin}>{locationOf(location, t)}</Detail>
               {requirement?.description && (
                 <div className="sm:col-span-2">
-                  <Detail label="Description">{requirement.description}</Detail>
+                  <Detail label={t('jobs.description', 'Description')}>{requirement.description}</Detail>
                 </div>
               )}
               {requirement?.requiredSkills?.length > 0 && (
                 <div className="sm:col-span-2">
-                  <Detail label="Required skills">{requirement.requiredSkills.join(', ')}</Detail>
+                  <Detail label={t('jobs.requiredSkillsHeading', 'Required skills')}>{requirement.requiredSkills.join(', ')}</Detail>
                 </div>
               )}
             </dl>
@@ -238,22 +242,24 @@ export default function ApplicationDetailsModal({
           <section aria-labelledby={`${titleId}-schedule`}>
             <h3 id={`${titleId}-schedule`} className="mb-3 flex items-center gap-2 text-sm font-bold text-[#244238]">
               <CalendarDays aria-hidden="true" className="h-4 w-4 text-[#458568]" />
-              Schedule and compensation
+              {t('applications.scheduleCompensation', 'Schedule and compensation')}
             </h3>
             <dl className="grid gap-4 rounded-xl border border-[#e3ebe5] bg-[#f9fbf9] p-4 sm:grid-cols-2">
-              <Detail label="Work starts" icon={CalendarDays}>
-                {startAt ? formatDate(startAt) : 'Not specified'}
+              <Detail label={t('jobs.workStarts', 'Work starts')} icon={CalendarDays}>
+                {startAt ? formatDate(startAt, t) : t('common.notSpecified', 'Not specified')}
               </Detail>
-              <Detail label="Duration" icon={Clock3}>
+              <Detail label={t('hirings.workDuration', 'Duration')} icon={Clock3}>
                 {requirement?.schedule?.durationHours
-                  ? `${requirement.schedule.durationHours} hours`
-                  : 'Not specified'}
+                  ? `${requirement.schedule.durationHours} ${t('common.hours', 'hours')}`
+                  : t('common.notSpecified', 'Not specified')}
               </Detail>
-              <Detail label={application.offer ? 'Applicant offer' : 'Requirement compensation'}>
-                {formatPricing(compensation)}
+              <Detail label={application.offer
+                ? t('applications.applicantOffer', 'Applicant offer')
+                : t('applications.requirementCompensation', 'Requirement compensation')}>
+                {formatPricing(compensation, t)}
               </Detail>
               {requirement?.schedule?.endAt && (
-                <Detail label="Work ends">{formatDate(requirement.schedule.endAt)}</Detail>
+                <Detail label={t('jobs.workEnds', 'Work ends')}>{formatDate(requirement.schedule.endAt, t)}</Detail>
               )}
             </dl>
           </section>
@@ -262,29 +268,29 @@ export default function ApplicationDetailsModal({
             <section aria-labelledby={`${titleId}-worker`}>
               <h3 id={`${titleId}-worker`} className="mb-3 flex items-center gap-2 text-sm font-bold text-[#244238]">
                 <UserRound aria-hidden="true" className="h-4 w-4 text-[#458568]" />
-                Applicant profile
+                {t('applications.applicantProfile', 'Applicant profile')}
               </h3>
               <dl className="grid gap-4 rounded-xl border border-[#e3ebe5] bg-[#f9fbf9] p-4 sm:grid-cols-2">
-                <Detail label="Name">{workerName || 'Applicant name unavailable'}</Detail>
-                <Detail label="Occupation">{worker?.occupation ?? 'Not specified'}</Detail>
+                <Detail label={t('applications.name', 'Name')}>{workerName || t('applications.applicantNameUnavailable', 'Applicant name unavailable')}</Detail>
+                <Detail label={t('applications.occupation', 'Occupation')}>{worker?.occupation ?? t('common.notSpecified', 'Not specified')}</Detail>
                 <Detail label="Experience">
                   {Number.isFinite(worker?.experienceYears)
-                    ? `${worker.experienceYears} ${worker.experienceYears === 1 ? 'year' : 'years'}`
-                    : 'Not specified'}
+                    ? `${worker.experienceYears} ${worker.experienceYears === 1 ? t('common.year', 'year') : t('common.years', 'years')}`
+                    : t('common.notSpecified', 'Not specified')}
                 </Detail>
-                <Detail label="Location">{locationOf(worker?.location)}</Detail>
+                <Detail label={t('profile.location', 'Location')}>{locationOf(worker?.location, t)}</Detail>
                 {worker?.skills?.length > 0 && (
                   <div className="sm:col-span-2">
-                    <Detail label="Skills">{worker.skills.join(', ')}</Detail>
+                    <Detail label={t('profile.skills', 'Skills')}>{worker.skills.join(', ')}</Detail>
                   </div>
                 )}
                 {worker?.bio && (
                   <div className="sm:col-span-2">
-                    <Detail label="About">{worker.bio}</Detail>
+                    <Detail label={t('profile.about', 'About')}>{worker.bio}</Detail>
                   </div>
                 )}
                 {formatExpectedCompensation(worker?.expectedCompensation) && (
-                  <Detail label="Expected compensation">
+                  <Detail label={t('profile.expectedCompensation', 'Expected compensation')}>
                     {formatExpectedCompensation(worker.expectedCompensation)}
                   </Detail>
                 )}
@@ -294,15 +300,15 @@ export default function ApplicationDetailsModal({
             <section aria-labelledby={`${titleId}-employer`}>
               <h3 id={`${titleId}-employer`} className="mb-3 flex items-center gap-2 text-sm font-bold text-[#244238]">
                 <UserRound aria-hidden="true" className="h-4 w-4 text-[#458568]" />
-                Employer
+                {t('applications.employer', 'Employer')}
               </h3>
               <dl className="grid gap-4 rounded-xl border border-[#e3ebe5] bg-[#f9fbf9] p-4 sm:grid-cols-2">
-                <Detail label="Name">{employerName || 'Employer details unavailable'}</Detail>
-                <Detail label="Business category">{employer?.businessCategory}</Detail>
-                <Detail label="Location">{locationOf(employer?.location)}</Detail>
+                <Detail label={t('applications.name', 'Name')}>{employerName || t('applications.employerDetailsUnavailable', 'Employer details unavailable')}</Detail>
+                <Detail label={t('profile.employerCategory', 'Business category')}>{employer?.businessCategory}</Detail>
+                <Detail label={t('profile.location', 'Location')}>{locationOf(employer?.location, t)}</Detail>
                 {employer?.description && (
                   <div className="sm:col-span-2">
-                    <Detail label="About">{employer.description}</Detail>
+                    <Detail label={t('profile.about', 'About')}>{employer.description}</Detail>
                   </div>
                 )}
               </dl>
@@ -312,7 +318,7 @@ export default function ApplicationDetailsModal({
           {application.message && (
             <section aria-labelledby={`${titleId}-message`}>
               <h3 id={`${titleId}-message`} className="mb-2 text-sm font-bold text-[#244238]">
-                Cover note
+                {t('applications.coverNote', 'Cover note')}
               </h3>
               <p className="m-0 whitespace-pre-wrap rounded-xl border border-[#e3ebe5] bg-[#f9fbf9] p-4 text-sm leading-6 text-[#53675d]">
                 {application.message}
@@ -321,19 +327,19 @@ export default function ApplicationDetailsModal({
           )}
 
           <dl className="grid gap-4 border-t border-[#e5ece7] pt-4 sm:grid-cols-2">
-            <Detail label="Applied" icon={CalendarDays}>{formatDate(application.createdAt)}</Detail>
-            <Detail label="Last updated" icon={Clock3}>{formatDate(application.updatedAt)}</Detail>
+            <Detail label={t('applications.applied', 'Applied')} icon={CalendarDays}>{formatDate(application.createdAt, t)}</Detail>
+            <Detail label={t('applications.lastUpdated', 'Last updated')} icon={Clock3}>{formatDate(application.updatedAt, t)}</Detail>
             {application.reviewedAt && (
-              <Detail label="Reviewed" icon={CalendarDays}>{formatDate(application.reviewedAt)}</Detail>
+              <Detail label={t('applications.reviewed', 'Reviewed')} icon={CalendarDays}>{formatDate(application.reviewedAt, t)}</Detail>
             )}
             {application.withdrawnAt && (
-              <Detail label="Withdrawn" icon={CalendarDays}>{formatDate(application.withdrawnAt)}</Detail>
+              <Detail label={t('status.withdrawn', 'Withdrawn')} icon={CalendarDays}>{formatDate(application.withdrawnAt, t)}</Detail>
             )}
           </dl>
         </div>
 
         <footer className="flex flex-col-reverse gap-2 border-t border-[#e5ece7] bg-[#f9fbf9] px-5 py-4 sm:flex-row sm:justify-end sm:px-7">
-          <ActionButton onClick={() => onClose?.()} disabled={isLoading}>Close</ActionButton>
+          <ActionButton onClick={() => onClose?.()} disabled={isLoading}>{t('common.close', 'Close')}</ActionButton>
           {role === 'employer' && isPending && (
             <>
               <ActionButton
@@ -341,14 +347,14 @@ export default function ApplicationDetailsModal({
                 onClick={() => onReject?.(application)}
                 disabled={confirmDisabled || !onReject}
               >
-                Reject
+                {t('applications.rejectAction', 'Reject')}
               </ActionButton>
               <ActionButton
                 variant="primary"
                 onClick={() => onAccept?.(application)}
                 disabled={confirmDisabled || !onAccept}
               >
-                Accept
+                {t('applications.acceptAction', 'Accept')}
               </ActionButton>
             </>
           )}
@@ -358,7 +364,7 @@ export default function ApplicationDetailsModal({
               onClick={() => onWithdraw?.(application)}
               disabled={confirmDisabled || !onWithdraw}
             >
-              Withdraw
+              {t('applications.withdrawAction', 'Withdraw')}
             </ActionButton>
           )}
         </footer>

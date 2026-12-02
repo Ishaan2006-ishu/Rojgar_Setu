@@ -3,6 +3,7 @@ import { ArrowLeft, BriefcaseBusiness, MailOpen } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
+import { useLanguage } from '../i18n/useLanguage.js';
 import EmptyState from '../components/common/EmptyState.jsx';
 import ErrorState from '../components/common/ErrorState.jsx';
 import LoadingState from '../components/common/LoadingState.jsx';
@@ -12,10 +13,10 @@ import { INVITATION_STATUS, invitationsApi } from '../services/invitations.js';
 const PAGE_SIZE = 50;
 
 const statusFilters = [
-  { value: 'all', label: 'All' },
-  { value: INVITATION_STATUS.PENDING, label: 'Pending' },
-  { value: INVITATION_STATUS.ACCEPTED, label: 'Accepted' },
-  { value: INVITATION_STATUS.REJECTED, label: 'Rejected' },
+  { value: 'all', key: 'common.all' },
+  { value: INVITATION_STATUS.PENDING, key: 'status.pending' },
+  { value: INVITATION_STATUS.ACCEPTED, key: 'status.accepted' },
+  { value: INVITATION_STATUS.REJECTED, key: 'status.rejected' },
 ];
 
 function invitationId(invitation) {
@@ -33,6 +34,7 @@ function isValidListResponse(result) {
 }
 
 function WorkerInvitationsHeader() {
+  const { t } = useLanguage();
   return (
     <header className="dashboard-header">
       <Link className="brand dashboard-brand" to="/dashboard">
@@ -41,17 +43,18 @@ function WorkerInvitationsHeader() {
         </span>
         <span className="brand-name">Rojgar Setu</span>
       </Link>
-      <nav className="job-nav" aria-label="Job navigation">
-        <Link to="/jobs">Browse jobs</Link>
-        <Link to="/applications">My applications</Link>
-        <Link aria-current="page" to="/invitations">My invitations</Link>
-        <Link to="/dashboard">Dashboard</Link>
+      <nav className="job-nav" aria-label={t('navigation.jobNavigation', 'Job navigation')}>
+        <Link to="/jobs">{t('navigation.jobs', 'Browse jobs')}</Link>
+        <Link to="/applications">{t('applications.myApplications', 'My applications')}</Link>
+        <Link aria-current="page" to="/invitations">{t('invitations.myInvitations', 'My invitations')}</Link>
+        <Link to="/dashboard">{t('navigation.dashboard', 'Dashboard')}</Link>
       </nav>
     </header>
   );
 }
 
 export default function WorkerInvitationsPage() {
+  const { t } = useLanguage();
   const { token, user } = useAuth();
   const hasWorkerAccess = user?.capabilities?.includes('worker') ?? false;
   const [invitations, setInvitations] = useState([]);
@@ -161,8 +164,10 @@ export default function WorkerInvitationsPage() {
       )));
       setSuccessMessage(
         decision === INVITATION_STATUS.ACCEPTED
-          ? `Invitation for ${invitationTitle(invitation)} accepted.`
-          : `Invitation for ${invitationTitle(invitation)} rejected.`,
+          ? t('invitations.acceptedSuccess', 'Invitation for {{title}} accepted.')
+            .replace('{{title}}', invitationTitle(invitation))
+          : t('invitations.rejectedSuccess', 'Invitation for {{title}} rejected.')
+            .replace('{{title}}', invitationTitle(invitation)),
       );
     } catch (requestError) {
       setActionError(getApiErrorMessage(requestError));
@@ -177,11 +182,11 @@ export default function WorkerInvitationsPage() {
       <main className="dashboard-page">
         <WorkerInvitationsHeader />
         <section className="profile-content job-content">
-          <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> Dashboard</Link>
+          <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> {t('navigation.dashboard', 'Dashboard')}</Link>
           <div className="job-state-card mt-6" role="alert">
-            <h1 className="m-0 text-xl font-semibold text-[#18372e]">Worker access required</h1>
-            <p>You need a worker profile to view received invitations.</p>
-            <Link className="profile-secondary-button" to="/profiles/worker">Set up worker profile</Link>
+            <h1 className="m-0 text-xl font-semibold text-[#18372e]">{t('invitations.workerAccessRequired', 'Worker access required')}</h1>
+            <p>{t('invitations.workerProfileToView', 'You need a worker profile to view received invitations.')}</p>
+            <Link className="profile-secondary-button" to="/profiles/worker">{t('invitations.setUpWorker', 'Set up worker profile')}</Link>
           </div>
         </section>
       </main>
@@ -192,20 +197,20 @@ export default function WorkerInvitationsPage() {
     <main className="dashboard-page">
       <WorkerInvitationsHeader />
       <section className="profile-content job-content">
-        <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> Dashboard</Link>
+        <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={15} /> {t('navigation.dashboard', 'Dashboard')}</Link>
         <div className="job-page-title">
           <div>
-            <p className="form-eyebrow">Opportunities for you</p>
-            <h1>My invitations</h1>
-            <p className="dashboard-description">Review invitations from employers and respond to pending offers.</p>
+            <p className="form-eyebrow">{t('invitations.opportunitiesForYou', 'Opportunities for you')}</p>
+            <h1>{t('invitations.myInvitations', 'My invitations')}</h1>
+            <p className="dashboard-description">{t('invitations.receivedDescription', 'Review invitations from employers and respond to pending offers.')}</p>
           </div>
           <Link className="profile-secondary-button" to="/jobs">
-            <BriefcaseBusiness size={16} /> Browse jobs
+            <BriefcaseBusiness size={16} /> {t('navigation.jobs', 'Browse jobs')}
           </Link>
         </div>
 
-        <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Filter invitations by status">
-          {statusFilters.map(({ value, label }) => (
+        <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label={t('invitations.filterByStatus', 'Filter invitations by status')}>
+          {statusFilters.map(({ value, key }) => (
             <button
               key={value}
               aria-pressed={statusFilter === value}
@@ -217,23 +222,27 @@ export default function WorkerInvitationsPage() {
               type="button"
               onClick={() => setStatusFilter(value)}
             >
-              {label}
+              {t(key)}
             </button>
           ))}
         </div>
 
-        {loadState === 'loading' && <LoadingState message="Loading your invitations..." />}
-        {loadState === 'error' && <ErrorState message={loadError} onRetry={retryInvitations} />}
+        {loadState === 'loading' && <LoadingState message={t('invitations.loadingMine', 'Loading your invitations...')} />}
+        {loadState === 'error' && <ErrorState message={
+          loadError === 'The invitations response was incomplete. Please try again.'
+            ? t('invitations.incompleteResponse', loadError)
+            : loadError
+        } onRetry={retryInvitations} />}
         {loadState === 'ready' && successMessage && (
           <div className="mb-5 flex items-center gap-3 rounded-xl border border-[#b8dfc7] bg-[#f3fbf5] px-4 py-3 text-sm font-medium text-[#246340]" role="status">
             <span>{successMessage}</span>
             <button
-              aria-label="Dismiss success message"
+              aria-label={t('invitations.dismissSuccess', 'Dismiss success message')}
               className="ml-auto rounded px-2 py-1 font-semibold text-[#246340] hover:bg-[#e7f5eb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#458568]"
               type="button"
               onClick={() => setSuccessMessage('')}
             >
-              Dismiss
+              {t('common.dismiss', 'Dismiss')}
             </button>
           </div>
         )}
@@ -245,10 +254,13 @@ export default function WorkerInvitationsPage() {
         {loadState === 'ready' && visibleInvitations.length === 0 && (
           <EmptyState
             icon={MailOpen}
-            title={invitations.length === 0 ? 'No invitations yet' : `No ${statusFilter} invitations`}
+            title={invitations.length === 0
+              ? t('invitations.noReceived', 'No invitations yet')
+              : t('invitations.noStatus', 'No {{status}} invitations')
+                .replace('{{status}}', t(`status.${statusFilter.toLowerCase()}`, statusFilter))}
             description={invitations.length === 0
-              ? 'Invitations from employers will appear here.'
-              : 'There are no invitations with this status.'}
+              ? t('invitations.receivedEmpty', 'Invitations from employers will appear here.')
+              : t('invitations.noReceivedStatus', 'There are no invitations with this status.')}
             action={invitations.length > 0 && statusFilter !== 'all'
               ? (
                 <button
@@ -256,7 +268,7 @@ export default function WorkerInvitationsPage() {
                   type="button"
                   onClick={() => setStatusFilter('all')}
                 >
-                  View all invitations
+                  {t('invitations.viewAll', 'View all invitations')}
                 </button>
               )
               : null}

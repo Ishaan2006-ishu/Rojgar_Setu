@@ -18,11 +18,12 @@ vi.mock('../api/profiles.js', () => ({
   },
 }));
 
-function renderProfile(kind) {
+function renderProfile(kind, { refreshUser = vi.fn() } = {}) {
   const path = `/profiles/${kind}`;
-  return render(
+  return {
+    ...render(
     <AuthContext.Provider
-      value={{ user: { email: 'person@example.com' }, token: 'access-token' }}
+      value={{ user: { email: 'person@example.com' }, token: 'access-token', refreshUser }}
     >
       <MemoryRouter initialEntries={[path]}>
         <Routes>
@@ -30,7 +31,9 @@ function renderProfile(kind) {
         </Routes>
       </MemoryRouter>
     </AuthContext.Provider>,
-  );
+    ),
+    refreshUser,
+  };
 }
 
 function enterValue(label, value) {
@@ -51,12 +54,13 @@ describe('profile pages', () => {
   });
 
   it('creates a worker profile with validated coordinates and skills', async () => {
+    const refreshUser = vi.fn().mockResolvedValue({ capabilities: ['worker'] });
     workerProfileApi.create.mockResolvedValue({
       occupation: 'Painter',
       skills: ['Painting'],
       location: { coordinates: [72.8, 19.1] },
     });
-    renderProfile('worker');
+    renderProfile('worker', { refreshUser });
 
     await screen.findByLabelText('Occupation');
     enterValue('Occupation', 'Painter');
@@ -74,6 +78,7 @@ describe('profile pages', () => {
         location: { type: 'Point', coordinates: [72.8, 19.1] },
       }),
     );
+    expect(refreshUser).toHaveBeenCalledOnce();
     expect(await screen.findByText('Worker profile saved successfully.')).toBeInTheDocument();
   });
 

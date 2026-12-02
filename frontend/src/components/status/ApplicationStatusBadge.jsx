@@ -1,4 +1,5 @@
 import { APPLICATION_STATUS } from '../../services/applications.js';
+import { useLanguage } from '../../i18n/useLanguage.js';
 
 const statusStyles = {
   [APPLICATION_STATUS.PENDING]: 'border-[#ead9a6] bg-[#fff5d8] text-[#76500d]',
@@ -13,12 +14,17 @@ function statusLabel(status) {
 }
 
 export default function ApplicationStatusBadge({ status }) {
-  const label = statusLabel(status);
+  const { t } = useLanguage();
+  const statusKey = String(status ?? 'unknown')
+    .trim()
+    .toLowerCase()
+    .replace(/[_\s]+(.)?/g, (_, character) => character ? character.toUpperCase() : '');
+  const label = t(`status.${statusKey}`, statusLabel(status));
 
   return (
     <span
-      aria-label={`Application status: ${label}`}
-      className={`inline-flex min-h-7 flex-none items-center rounded-full border px-2.5 py-1 text-[11px] font-bold leading-none ${statusStyles[status] ?? 'border-[#dce5df] bg-[#f5f8f6] text-[#53675d]'}`}
+      aria-label={`${t('status.applicationLabel', 'Application status')}: ${label}`}
+      className={`inline-flex min-h-7 min-w-0 max-w-[45%] flex-none items-center justify-center rounded-full border px-2.5 py-1 text-center text-[11px] font-bold leading-tight whitespace-normal ${statusStyles[status] ?? 'border-[#dce5df] bg-[#f5f8f6] text-[#53675d]'}`}
     >
       {label}
     </span>

@@ -1,17 +1,19 @@
 import { useEffect, useId, useRef } from 'react';
 import { CircleHelp, LoaderCircle, TriangleAlert } from 'lucide-react';
+import { useLanguage } from '../../i18n/useLanguage.js';
 
 export default function ConfirmationDialog({
   isOpen,
   title,
   message,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   variant = 'primary',
   isLoading = false,
   onConfirm,
   onCancel,
 }) {
+  const { t } = useLanguage();
   const cancelButtonRef = useRef(null);
   const previouslyFocusedRef = useRef(null);
   const titleId = useId();
@@ -91,7 +93,7 @@ export default function ConfirmationDialog({
             onClick={onCancel}
             disabled={isLoading}
           >
-            {cancelLabel}
+            {cancelLabel ?? t('common.cancel', 'Cancel')}
           </button>
           <button
             className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-70 ${confirmButtonClass}`}
@@ -101,7 +103,7 @@ export default function ConfirmationDialog({
             aria-busy={isLoading}
           >
             {isLoading && <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />}
-            {confirmLabel}
+            {confirmLabel ?? t('common.confirm', 'Confirm')}
           </button>
         </div>
       </section>

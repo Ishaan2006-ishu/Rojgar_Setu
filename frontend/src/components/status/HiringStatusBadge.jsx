@@ -1,3 +1,5 @@
+import { useLanguage } from '../../i18n/useLanguage.js';
+
 const STATUS_STYLES = Object.freeze({
   pending: {
     label: 'Pending',
@@ -31,16 +33,18 @@ const FALLBACK_STATUS = {
 };
 
 export function HiringStatusBadge({ status }) {
+  const { t } = useLanguage();
   const normalizedStatus = typeof status === 'string' ? status.trim().toLowerCase() : '';
   const badge = STATUS_STYLES[normalizedStatus] ?? FALLBACK_STATUS;
+  const label = t(`status.${normalizedStatus}`, badge.label);
 
   return (
     <span
       role="status"
-      aria-label={`Hiring status: ${badge.label}`}
-      className={`inline-flex min-h-[27px] flex-none items-center rounded-full border px-2.5 py-1 text-[11px] font-bold whitespace-nowrap ${badge.className}`}
+      aria-label={`${t('status.hiringLabel', 'Hiring status')}: ${label}`}
+      className={`inline-flex min-h-[27px] min-w-0 max-w-[48%] flex-none items-center justify-center rounded-full border px-2.5 py-1 text-center text-[11px] font-bold leading-tight whitespace-normal ${badge.className}`}
     >
-      {badge.label}
+      {label}
     </span>
   );
 }

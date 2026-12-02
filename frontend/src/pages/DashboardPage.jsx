@@ -10,8 +10,10 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
+import { useLanguage } from '../i18n/useLanguage.js';
 
 export function DashboardPage() {
+  const { t } = useLanguage();
   const { logout, user } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState('');
@@ -48,19 +50,19 @@ export function DashboardPage() {
             type="button"
           >
             <LogOut size={16} />
-            {isLoggingOut ? 'Signing out…' : 'Sign out'}
+            {isLoggingOut ? t('auth.signingOut', 'Signing out…') : t('navigation.signOut', 'Sign out')}
           </button>
         </div>
       </header>
       <section className="dashboard-content">
-        <p className="form-eyebrow">Your account</p>
-        <h1>Welcome, {user.name}</h1>
+        <p className="form-eyebrow">{t('dashboard.yourAccount', 'Your account')}</p>
+        <h1>{t('dashboard.welcome', 'Welcome, {{name}}').replace('{{name}}', user.name)}</h1>
         <p className="dashboard-description">
-          You’re signed in and ready to connect with your local community.
+          {t('dashboard.description', 'You’re signed in and ready to connect with your local community.')}
         </p>
-        <ul aria-label="Your account capabilities" className="capability-list">
+        <ul aria-label={t('dashboard.capabilities', 'Your account capabilities')} className="capability-list">
           {user.capabilities.map((capability) => (
-            <li key={capability}>{capability}</li>
+            <li key={capability}>{t(`roles.${capability}`, capability)}</li>
           ))}
         </ul>
         {error && (
@@ -72,25 +74,45 @@ export function DashboardPage() {
           <Link className="dashboard-card profile-entry-card" to="/chats">
             <span className="dashboard-card-icon"><MessageCircle size={21} /></span>
             <div>
-              <h2>Private messages</h2>
-              <p>Continue conversations with employers and workers.</p>
+              <h2>{t('dashboard.privateMessages', 'Private messages')}</h2>
+              <p>{t('dashboard.continueConversations', 'Continue conversations with employers and workers.')}</p>
             </div>
             <ArrowRight aria-hidden="true" size={18} />
           </Link>
           <Link className="dashboard-card profile-entry-card" to="/jobs">
             <span className="dashboard-card-icon"><Search size={21} /></span>
             <div>
-              <h2>Browse jobs</h2>
-              <p>Explore open work opportunities near you.</p>
+              <h2>{t('dashboard.browseJobs', 'Browse jobs')}</h2>
+              <p>{t('dashboard.exploreOpportunities', 'Explore open work opportunities near you.')}</p>
             </div>
             <ArrowRight aria-hidden="true" size={18} />
           </Link>
           {user.capabilities.includes('worker') && (
+            <>
+              <Link className="dashboard-card profile-entry-card" to="/jobs/discover">
+                <span className="dashboard-card-icon"><Search size={21} /></span>
+                <div>
+                  <h2>{t('jobs.discoverJobs', 'Discover jobs')}</h2>
+                  <p>{t('jobs.discoverJobsDescription', 'Search open requirements by occupation, location, or keywords.')}</p>
+                </div>
+                <ArrowRight aria-hidden="true" size={18} />
+              </Link>
+              <Link className="dashboard-card profile-entry-card" to="/jobs/recommended">
+                <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
+                <div>
+                  <h2>{t('matching.recommendations', 'Recommended jobs')}</h2>
+                  <p>{t('matching.recommendationsDescription', 'Open jobs ranked by how well they match your profile.')}</p>
+                </div>
+                <ArrowRight aria-hidden="true" size={18} />
+              </Link>
+            </>
+          )}
+          {user.capabilities.includes('worker') && (
             <Link className="dashboard-card profile-entry-card" to="/applications">
               <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
               <div>
-                <h2>My applications</h2>
-                <p>Track submitted applications and their status.</p>
+                <h2>{t('dashboard.myApplications', 'My applications')}</h2>
+                <p>{t('dashboard.trackApplications', 'Track submitted applications and their status.')}</p>
               </div>
               <ArrowRight aria-hidden="true" size={18} />
             </Link>
@@ -99,8 +121,8 @@ export function DashboardPage() {
             <Link className="dashboard-card profile-entry-card" to="/invitations">
               <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
               <div>
-                <h2>My invitations</h2>
-                <p>Review and respond to employer invitations.</p>
+                <h2>{t('dashboard.myInvitations', 'My invitations')}</h2>
+                <p>{t('dashboard.reviewInvitations', 'Review and respond to employer invitations.')}</p>
               </div>
               <ArrowRight aria-hidden="true" size={18} />
             </Link>
@@ -109,8 +131,8 @@ export function DashboardPage() {
             <Link className="dashboard-card profile-entry-card" to="/jobs/new">
               <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
               <div>
-                <h2>Post a job</h2>
-                <p>Share a work requirement with local workers.</p>
+                <h2>{t('dashboard.postAJob', 'Post a job')}</h2>
+                <p>{t('dashboard.shareRequirement', 'Share a work requirement with local workers.')}</p>
               </div>
               <ArrowRight aria-hidden="true" size={18} />
             </Link>
@@ -119,8 +141,8 @@ export function DashboardPage() {
             <Link className="dashboard-card profile-entry-card" to="/employer/jobs">
               <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
               <div>
-                <h2>My posted jobs</h2>
-                <p>Edit or close requirements you have posted.</p>
+                <h2>{t('dashboard.myPostedJobs', 'My posted jobs')}</h2>
+                <p>{t('dashboard.manageRequirements', 'Edit or close requirements you have posted.')}</p>
               </div>
               <ArrowRight aria-hidden="true" size={18} />
             </Link>
@@ -129,8 +151,8 @@ export function DashboardPage() {
             <Link className="dashboard-card profile-entry-card" to="/employer/applications">
               <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
               <div>
-                <h2>Received applications</h2>
-                <p>Review applicants for your posted jobs.</p>
+                <h2>{t('dashboard.receivedApplications', 'Received applications')}</h2>
+                <p>{t('dashboard.reviewApplicants', 'Review applicants for your posted jobs.')}</p>
               </div>
               <ArrowRight aria-hidden="true" size={18} />
             </Link>
@@ -139,8 +161,8 @@ export function DashboardPage() {
             <Link className="dashboard-card profile-entry-card" to="/employer/invitations">
               <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
               <div>
-                <h2>Sent invitations</h2>
-                <p>Track responses to the workers you invited.</p>
+                <h2>{t('dashboard.sentInvitations', 'Sent invitations')}</h2>
+                <p>{t('dashboard.trackInvitations', 'Track responses to the workers you invited.')}</p>
               </div>
               <ArrowRight aria-hidden="true" size={18} />
             </Link>
@@ -149,8 +171,8 @@ export function DashboardPage() {
             <Link className="dashboard-card profile-entry-card" to="/profiles/worker">
               <span className="dashboard-card-icon"><UserRound size={21} /></span>
               <div>
-                <h2>Worker profile</h2>
-                <p>Showcase your skills, location, and availability.</p>
+                <h2>{t('dashboard.workerProfile', 'Worker profile')}</h2>
+                <p>{t('dashboard.showcaseSkills', 'Showcase your skills, location, and availability.')}</p>
               </div>
               <ArrowRight aria-hidden="true" size={18} />
             </Link>
@@ -159,8 +181,8 @@ export function DashboardPage() {
             <Link className="dashboard-card profile-entry-card" to="/profiles/employer">
               <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
               <div>
-                <h2>Employer profile</h2>
-                <p>Tell local workers about your hiring needs.</p>
+                <h2>{t('dashboard.employerProfile', 'Employer profile')}</h2>
+                <p>{t('dashboard.hiringNeeds', 'Tell local workers about your hiring needs.')}</p>
               </div>
               <ArrowRight aria-hidden="true" size={18} />
             </Link>
@@ -170,16 +192,16 @@ export function DashboardPage() {
               <Link className="dashboard-card profile-entry-card" to="/discovery">
                 <span className="dashboard-card-icon"><UserRound size={21} /></span>
                 <div>
-                  <h2>Find workers</h2>
-                  <p>Search local worker profiles by skills and availability.</p>
+                  <h2>{t('dashboard.findWorkers', 'Find workers')}</h2>
+                  <p>{t('dashboard.searchProfiles', 'Search local worker profiles by skills and availability.')}</p>
                 </div>
                 <ArrowRight aria-hidden="true" size={18} />
               </Link>
               <Link className="dashboard-card profile-entry-card" to="/employer/hirings">
                 <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
                 <div>
-                  <h2>Hiring &amp; Agreements</h2>
-                  <p>Manage hiring offers and active work agreements.</p>
+                  <h2>{t('dashboard.hiringAgreements', 'Hiring & Agreements')}</h2>
+                  <p>{t('dashboard.manageAgreements', 'Manage hiring offers and active work agreements.')}</p>
                 </div>
                 <ArrowRight aria-hidden="true" size={18} />
               </Link>
@@ -190,8 +212,8 @@ export function DashboardPage() {
               <Link className="dashboard-card profile-entry-card" to="/hirings">
                 <span className="dashboard-card-icon"><BriefcaseBusiness size={21} /></span>
                 <div>
-                  <h2>My Hiring Offers &amp; Agreements</h2>
-                  <p>Review offers and track your active agreements.</p>
+                  <h2>{t('dashboard.myHiringOffers', 'My Hiring Offers & Agreements')}</h2>
+                  <p>{t('dashboard.reviewOffers', 'Review offers and track your active agreements.')}</p>
                 </div>
                 <ArrowRight aria-hidden="true" size={18} />
               </Link>

@@ -248,6 +248,34 @@ describe('HiringOfferForm', () => {
     expect(onSuccess).toHaveBeenCalledWith(created);
     expect(onClose).toHaveBeenCalledOnce();
   });
+
+  it('submits a hiring offer only once when the form is submitted repeatedly in flight', async () => {
+    let resolveCreate;
+    mocks.createHiring.mockReturnValue(new Promise((resolve) => {
+      resolveCreate = resolve;
+    }));
+    renderInRouter(<HiringOfferForm {...formProps} />);
+    setOfferFields();
+
+    const form = screen.getByRole('button', { name: 'Create hiring offer' }).closest('form');
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(mocks.createHiring).toHaveBeenCalledOnce());
+    resolveCreate(hiringRecord('single-offer', 'Pending'));
+  });
+
+  it('shows a safe message when the backend rejection has malformed details', async () => {
+    mocks.createHiring.mockRejectedValue({
+      response: { data: { error: { message: 'Invalid offer', details: [null] } } },
+    });
+    renderInRouter(<HiringOfferForm {...formProps} />);
+    setOfferFields();
+
+    fireEvent.submit(screen.getByRole('button', { name: 'Create hiring offer' }).closest('form'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid offer');
+  });
 });
 
 describe('HiringNegotiation', () => {

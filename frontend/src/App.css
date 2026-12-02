@@ -285,6 +285,7 @@
 
 .submit-button {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 9px;
@@ -357,6 +358,105 @@
 .dashboard-user {
   color: #53675d;
   font-size: 13px;
+}
+
+.language-switcher {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 20;
+  display: inline-flex;
+  padding: 4px;
+  border: 1px solid #dce5df;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(24, 55, 46, 0.14);
+}
+
+.language-switcher button {
+  min-height: 34px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  color: #53675d;
+  background: transparent;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.language-switcher button[aria-pressed='true'] {
+  color: #fff;
+  background: #176345;
+}
+
+.job-nav a,
+.profile-secondary-button,
+.submit-button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.profile-secondary-button {
+  flex-wrap: wrap;
+}
+
+.job-close-button,
+.logout-button {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.profile-secondary-button,
+.submit-button {
+  min-width: 0;
+}
+
+[role='dialog'] button,
+[role='alertdialog'] button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+[role='dialog'] p,
+[role='dialog'] dd,
+[role='dialog'] h2,
+[role='dialog'] h3,
+[role='alertdialog'] p,
+[role='alertdialog'] h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-form-actions {
+  flex-wrap: wrap;
+}
+
+.profile-switcher {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.discovery-pagination {
+  flex-wrap: wrap;
+}
+
+button > svg {
+  flex: 0 0 auto;
+}
+
+.dashboard-actions {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.dashboard-card > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .logout-button {
@@ -1577,7 +1677,15 @@
 
   .dashboard-header {
     min-height: 66px;
-    padding: 0 18px;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 12px 18px;
+  }
+
+  .dashboard-header .job-nav {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    max-width: 100%;
   }
 
   .dashboard-actions {
@@ -1707,7 +1815,7 @@
 
 @media (max-width: 420px) {
   .job-nav {
-    max-width: 190px;
+    max-width: 100%;
     gap: 7px 10px;
   }
 
