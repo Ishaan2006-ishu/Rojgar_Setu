@@ -23,6 +23,7 @@ function nameOf(profile) {
   return profile?.displayName
     ?? profile?.name
     ?? profile?.fullName
+    ?? profile?.userId?.name
     ?? profile?.user?.displayName
     ?? profile?.user?.name
     ?? profile?.email

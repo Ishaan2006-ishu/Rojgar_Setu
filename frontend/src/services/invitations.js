@@ -33,6 +33,14 @@ export const invitationsApi = {
     return response.data;
   },
 
+  async listSent(token, filters = {}) {
+    const response = await api.get('/invitations/sent', {
+      ...withBearerToken(token),
+      params: listParams(filters),
+    });
+    return response.data;
+  },
+
   async respond(token, invitationId, decision) {
     return respondToInvitation(token, invitationId, decision);
   },
