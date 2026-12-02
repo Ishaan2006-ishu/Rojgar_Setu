@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BriefcaseBusiness } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
 import ApplicationCard from '../components/applications/ApplicationCard.jsx';
@@ -13,6 +13,7 @@ import { HiringOfferForm } from '../components/hirings/HiringOfferForm.jsx';
 import { APPLICATION_STATUS, applicationsApi } from '../services/applications.js';
 import { jobsApi } from '../services/jobs.js';
 import { getEmployerHirings } from '../services/hirings.js';
+import { openApplicationConversation } from '../services/conversations.js';
 
 const PAGE_SIZE = 50;
 const ACTIVE_HIRING_STATUSES = new Set(['Pending', 'Accepted', 'Active']);
@@ -86,6 +87,7 @@ function EmployerApplicationsHeader() {
 
 export function EmployerApplicationsPage() {
   const { token, user } = useAuth();
+  const navigate = useNavigate();
   const hasEmployerAccess = user?.capabilities?.includes('employer') ?? false;
   const [jobs, setJobs] = useState([]);
   const [selectedJobId, setSelectedJobId] = useState('');
@@ -100,6 +102,7 @@ export function EmployerApplicationsPage() {
   const [selectedHiringApplication, setSelectedHiringApplication] = useState(null);
   const [reviewAction, setReviewAction] = useState(null);
   const [isReviewing, setIsReviewing] = useState(false);
+  const [chatOpeningId, setChatOpeningId] = useState(null);
   const [successMessage, setSuccessMessage] = useState('');
   const [actionError, setActionError] = useState('');
   const reviewInProgressRef = useRef(false);
@@ -247,6 +250,21 @@ export function EmployerApplicationsPage() {
     setSuccessMessage('Hiring offer created. View hiring agreements');
   }
 
+  async function openChat(application) {
+    const id = itemId(application);
+    if (!id || chatOpeningId) return;
+    setChatOpeningId(id);
+    setActionError('');
+    try {
+      const conversation = await openApplicationConversation(token, id);
+      navigate(`/chats/${itemId(conversation)}`);
+    } catch (requestError) {
+      setActionError(getApiErrorMessage(requestError));
+    } finally {
+      setChatOpeningId(null);
+    }
+  }
+
   const hiringRequirement = selectedHiringApplication?.requirement ?? selectedJob;
   const hiringWorker = selectedHiringApplication?.worker;
   const workerForOffer = hiringWorker && {
@@ -389,11 +407,15 @@ export function EmployerApplicationsPage() {
                 application={application}
                 requirement={selectedJob}
                 role="employer"
-                isLoading={isReviewing}
+                isLoading={
+                  isReviewing
+                  || String(chatOpeningId) === String(itemId(application))
+                }
                 onViewDetails={(item) => setSelectedApplicationId(itemId(item))}
                 onAccept={(item) => requestReview(item, APPLICATION_STATUS.ACCEPTED)}
                 onReject={(item) => requestReview(item, APPLICATION_STATUS.REJECTED)}
                 onInitiateHiring={setSelectedHiringApplication}
+                onOpenChat={openChat}
                 hasHiring={hirings.some((hiring) => matchesHiring(hiring, itemId(application)))}
               />
             ))}

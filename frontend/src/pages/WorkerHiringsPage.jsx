@@ -129,6 +129,17 @@ export function WorkerHiringsPage() {
     }
   }
 
+  async function refreshSelectedHiring() {
+    if (!selectedHiring) return;
+    const updated = await getHiringById(token, hiringId(selectedHiring));
+    setSelectedHiring(updated);
+    setHirings((current) =>
+      current.map((item) =>
+        String(hiringId(item)) === String(hiringId(updated)) ? updated : item,
+      ),
+    );
+  }
+
   function closeDetails() {
     detailsRequest.current += 1;
     setSelectedHiring(null);
@@ -351,6 +362,8 @@ export function WorkerHiringsPage() {
                 isOpen
                 hiring={selectedHiring}
                 role="worker"
+                token={token}
+                onUpdated={refreshSelectedHiring}
                 onClose={closeDetails}
               />
             )}

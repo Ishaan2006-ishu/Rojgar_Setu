@@ -2,6 +2,7 @@ import {
   BriefcaseBusiness,
   CalendarDays,
   Eye,
+  MessageCircle,
   UserRound,
 } from 'lucide-react';
 import { APPLICATION_STATUS } from '../../services/applications.js';
@@ -67,6 +68,7 @@ export default function ApplicationCard({
   onAccept,
   onReject,
   onWithdraw,
+  onOpenChat,
   onInitiateHiring,
   hasHiring = false,
 }) {
@@ -159,6 +161,16 @@ export default function ApplicationCard({
             disabled={isLoading || !onWithdraw}
           >
             Withdraw
+          </ActionButton>
+        )}
+        {application?.status === APPLICATION_STATUS.ACCEPTED && (
+          <ActionButton
+            variant="primary"
+            onClick={() => onOpenChat?.(application)}
+            disabled={isLoading || !onOpenChat}
+          >
+            <MessageCircle aria-hidden="true" className="h-4 w-4" />
+            Open private chat
           </ActionButton>
         )}
         {role === 'employer' && application?.status === APPLICATION_STATUS.ACCEPTED && (

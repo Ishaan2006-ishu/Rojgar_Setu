@@ -1,7 +1,10 @@
-import { useEffect, useId } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+import { MessageCircle, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { formatCompensation } from '../../services/hirings.js';
+import { openHiringConversation } from '../../services/conversations.js';
 import { HiringStatusBadge } from '../status/HiringStatusBadge.jsx';
+import { HiringNegotiation } from './HiringNegotiation.jsx';
 
 function counterpartFor(hiring, role) {
   if (role === 'employer') {
@@ -50,8 +53,11 @@ function Detail({ label, children }) {
   );
 }
 
-export function HiringDetailsModal({ isOpen, hiring, role, onClose }) {
+export function HiringDetailsModal({ isOpen, hiring, role, token, onUpdated, onClose }) {
   const titleId = useId();
+  const navigate = useNavigate();
+  const [chatError, setChatError] = useState('');
+  const [isOpeningChat, setIsOpeningChat] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -65,6 +71,20 @@ export function HiringDetailsModal({ isOpen, hiring, role, onClose }) {
   if (!isOpen || !hiring) return null;
 
   const counterpart = counterpartFor(hiring, role);
+  const canChat = ['Accepted', 'Active', 'Completed', 'Cancelled'].includes(hiring.status);
+
+  async function openChat() {
+    setChatError('');
+    setIsOpeningChat(true);
+    try {
+      const conversation = await openHiringConversation(token, hiring._id ?? hiring.id);
+      navigate(`/chats/${conversation._id}`);
+    } catch (error) {
+      setChatError(error.response?.data?.error?.message ?? 'Could not open this conversation.');
+    } finally {
+      setIsOpeningChat(false);
+    }
+  }
 
   return (
     <div
@@ -129,15 +149,49 @@ export function HiringDetailsModal({ isOpen, hiring, role, onClose }) {
               {formatCompensation(hiring.compensationAmount, hiring.compensationType)}
             </Detail>
             <Detail label="Work duration">{hiring.workDuration || 'Not specified'}</Detail>
+            <Detail label="Working hours">{hiring.workingHours || 'Not specified'}</Detail>
+            <Detail label="Weekly off">{hiring.weeklyOff || 'Not specified'}</Detail>
             <Detail label="Start date">{formatDate(hiring.startDate)}</Detail>
             <Detail label="End date">{formatDate(hiring.endDate)}</Detail>
             <div className="sm:col-span-2">
               <Detail label="Agreed terms">{hiring.terms || 'No additional terms'}</Detail>
             </div>
+            {hiring.agreementFinalized && (
+              <div className="sm:col-span-2">
+                <Detail label="Final agreement">
+                  Finalized · {formatCompensation(
+                    hiring.finalAgreedAmount,
+                    hiring.finalCompensationType,
+                  )}
+                </Detail>
+              </div>
+            )}
             <Detail label="Created">{formatDate(hiring.createdAt, true)}</Detail>
             <Detail label="Last updated">{formatDate(hiring.updatedAt, true)}</Detail>
           </dl>
         </section>
+
+        <HiringNegotiation
+          hiring={hiring}
+          role={role}
+          token={token}
+          onUpdated={onUpdated}
+        />
+
+        {canChat && (
+          <div className="mt-4">
+            {chatError && <p className="mb-3 text-sm text-[#9b3434]" role="alert">{chatError}</p>}
+            <button
+              type="button"
+              className="submit-button"
+              onClick={openChat}
+              disabled={isOpeningChat}
+            >
+              <MessageCircle size={16} aria-hidden="true" />
+              {isOpeningChat ? 'Opening chat…' : 'Open private chat'}
+            </button>
+          </div>
+        )}
 
         <div className="mt-6 flex justify-end">
           <button className="profile-secondary-button" type="button" onClick={onClose}>
