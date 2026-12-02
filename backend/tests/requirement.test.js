@@ -244,6 +244,24 @@ describe('requirements API', () => {
       assert.equal(data.workLocation.type, 'Point');
     });
 
+    it('stores optional required experience for matching', async () => {
+      const data = await createAs('employerA', { requiredExperienceYears: 2.5 });
+      assert.equal(data.requiredExperienceYears, 2.5);
+    });
+
+    it('validates required experience bounds', async () => {
+      for (const requiredExperienceYears of [-1, 101, '2']) {
+        const result = await call('POST', '', {
+          as: 'employerA',
+          body: validRequirement({ requiredExperienceYears }),
+        });
+        assert.equal(result.status, 400, `requiredExperienceYears=${requiredExperienceYears}`);
+        assert.ok(
+          result.body.error.details.some((detail) => detail.field === 'requiredExperienceYears'),
+        );
+      }
+    });
+
     it('creates open_to_offers without an amount', async () => {
       const data = await createAs('employerA', { pricing: { method: 'open_to_offers' } });
       assert.equal(data.pricing.method, 'open_to_offers');

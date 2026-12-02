@@ -13,6 +13,7 @@ import invitationRoutes from './modules/invitations/invitation.routes.js';
 
 
 import discoveryRoutes from './modules/discovery/discovery.routes.js';
+import matchingRoutes from './modules/matching/matching.routes.js';
 const app = express();
 
 app.use(cors());
@@ -23,6 +24,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/workers', workerRoutes);
 
 app.use('/api/discovery', discoveryRoutes);
+app.use('/api/matching', matchingRoutes);
 app.use('/api/employers', employerRoutes);
 app.use('/api/requirements', requirementApplicationRoutes);
 app.use('/api/requirements', requirementRoutes);
