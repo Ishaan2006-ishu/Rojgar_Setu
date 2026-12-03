@@ -13,6 +13,7 @@ import Payment from './payment.model.js';
 const ACTIVE_PAYMENT_STATUSES = ['CREATED', 'PENDING'];
 const VERIFIABLE_PAYMENT_STATUSES = [...ACTIVE_PAYMENT_STATUSES, 'FAILED'];
 const ELIGIBLE_HIRING_STATUSES = ['Accepted', 'Active'];
+const FINAL_PAYMENT_HIRING_STATUSES = ['Completed'];
 
 function paymentError(statusCode, code, message) {
   const error = new Error(message);
@@ -81,6 +82,24 @@ function calculateAmountPaise(finalAgreedAmount, percentage) {
   return amount;
 }
 
+function calculateTotalAmountPaise(finalAgreedAmount) {
+  const amount = Math.round(finalAgreedAmount * 100);
+  if (!Number.isSafeInteger(amount) || amount < 1) {
+    throw validationError([{
+      field: 'finalAgreedAmount',
+      message: 'The finalized amount is too small to calculate a payment',
+    }]);
+  }
+  return amount;
+}
+
+function paymentState(payment) {
+  if (!payment) return 'UNPAID';
+  if (payment.status === 'SUCCESS') return 'PAID';
+  if (payment.status === 'FAILED') return 'FAILED';
+  return 'PENDING';
+}
+
 export function createPaymentService({
   config = env,
   fetchImpl = globalThis.fetch,
@@ -121,27 +140,52 @@ export function createPaymentService({
     return data;
   }
 
-  async function loadEligibleHiring(hiringId, userId) {
+  async function loadEligibleHiring(hiringId, userId, paymentType = 'ADVANCE') {
     const hiring = await Hiring.findById(hiringId);
     if (!hiring) throw notFoundError('Hiring not found');
     if (String(hiring.employerId) !== String(userId)) {
-      throw forbiddenError('Only the hiring employer can initiate an advance payment');
+      throw forbiddenError('Only the hiring employer can initiate a payment');
     }
     if (
       !hasFinalizedAgreement(hiring)
-      || !ELIGIBLE_HIRING_STATUSES.includes(hiring.status)
+      || (paymentType === 'ADVANCE' && !ELIGIBLE_HIRING_STATUSES.includes(hiring.status))
     ) {
-      throw conflictError('Payment is available only for an accepted, finalized hiring');
+      throw conflictError('Payment is available only for an eligible, finalized hiring');
     }
     return hiring;
   }
 
-  async function findCurrentAdvance(hiringId) {
+  async function findCurrentPayment(hiringId, paymentType) {
     return Payment.findOne({
       hiringId,
-      paymentType: 'ADVANCE',
+      paymentType,
       status: { $in: [...VERIFIABLE_PAYMENT_STATUSES, 'SUCCESS'] },
     });
+  }
+
+  async function getFinalPaymentAmount(hiring) {
+    if (hiring.serviceStatus === 'DISPUTED') {
+      throw conflictError('Final payment is unavailable while the service is disputed');
+    }
+    if (
+      !FINAL_PAYMENT_HIRING_STATUSES.includes(hiring.status)
+      || hiring.serviceStatus !== 'EMPLOYER_CONFIRMED'
+    ) {
+      throw conflictError('The employer must confirm the completed service before final payment');
+    }
+    const advance = await Payment.findOne({
+      hiringId: hiring._id,
+      paymentType: 'ADVANCE',
+      status: 'SUCCESS',
+    }).select('amount').lean();
+    if (!advance) {
+      throw conflictError('The advance must be paid before final payment');
+    }
+    const amount = calculateTotalAmountPaise(hiring.finalAgreedAmount) - advance.amount;
+    if (!Number.isSafeInteger(amount) || amount < 1) {
+      throw conflictError('There is no remaining balance to pay');
+    }
+    return amount;
   }
 
   function orderResponse(payment, keyId) {
@@ -156,14 +200,18 @@ export function createPaymentService({
     };
   }
 
-  async function createAdvanceOrder(userId, hiringId) {
-    const percentage = requireAdvancePercentage(config);
+  async function createOrder(userId, hiringId, paymentType) {
+    const percentage = paymentType === 'ADVANCE'
+      ? requireAdvancePercentage(config)
+      : undefined;
     requireRazorpayCredentials(config);
-    const hiring = await loadEligibleHiring(hiringId, userId);
-    const amount = calculateAmountPaise(hiring.finalAgreedAmount, percentage);
-    const existing = await findCurrentAdvance(hiring._id);
+    const hiring = await loadEligibleHiring(hiringId, userId, paymentType);
+    const amount = paymentType === 'ADVANCE'
+      ? calculateAmountPaise(hiring.finalAgreedAmount, percentage)
+      : await getFinalPaymentAmount(hiring);
+    const existing = await findCurrentPayment(hiring._id, paymentType);
     if (existing?.status === 'SUCCESS') {
-      throw conflictError('An advance payment has already succeeded for this hiring');
+      throw conflictError(`A ${paymentType.toLowerCase()} payment has already succeeded for this hiring`);
     }
     if (existing) {
       if (existing.razorpayOrderId) {
@@ -177,7 +225,7 @@ export function createPaymentService({
       if (existing.status === 'FAILED') {
         await Payment.deleteOne({ _id: existing._id, status: 'FAILED' });
       } else {
-        throw conflictError('An advance order is already being created; try again shortly');
+        throw conflictError('A payment order is already being created; try again shortly');
       }
     }
 
@@ -189,15 +237,15 @@ export function createPaymentService({
         workerId: hiring.workerId,
         amount,
         currency: 'INR',
-        paymentType: 'ADVANCE',
+        paymentType,
         status: 'CREATED',
-        advancePercentage: percentage,
+        ...(percentage !== undefined && { advancePercentage: percentage }),
       });
     } catch (error) {
       if (error.code !== 11000) throw error;
-      const current = await findCurrentAdvance(hiring._id);
+      const current = await findCurrentPayment(hiring._id, paymentType);
       if (current?.status === 'SUCCESS') {
-        throw conflictError('An advance payment has already succeeded for this hiring');
+        throw conflictError(`A ${paymentType.toLowerCase()} payment has already succeeded for this hiring`);
       }
       if (current?.razorpayOrderId) {
         if (current.status === 'FAILED') {
@@ -207,7 +255,7 @@ export function createPaymentService({
         }
         return orderResponse(current, config.razorpayKeyId);
       }
-      throw conflictError('An advance order is already being created; try again shortly');
+      throw conflictError('A payment order is already being created; try again shortly');
     }
 
     try {
@@ -243,6 +291,14 @@ export function createPaymentService({
     }
   }
 
+  function createAdvanceOrder(userId, hiringId) {
+    return createOrder(userId, hiringId, 'ADVANCE');
+  }
+
+  function createFinalOrder(userId, hiringId) {
+    return createOrder(userId, hiringId, 'FINAL');
+  }
+
   async function markSuccessfulPayment(payment, razorpayPaymentId, createdAt) {
     const paidAt = Number.isFinite(createdAt) ? new Date(createdAt * 1000) : clock();
     try {
@@ -261,7 +317,7 @@ export function createPaymentService({
       if (updated) return updated;
     } catch (error) {
       if (error.code !== 11000) throw error;
-      throw conflictError('Another advance payment already succeeded for this hiring');
+      throw conflictError(`Another ${payment.paymentType.toLowerCase()} payment already succeeded for this hiring`);
     }
 
     const latest = await Payment.findById(payment._id);
@@ -312,6 +368,13 @@ export function createPaymentService({
     if (!VERIFIABLE_PAYMENT_STATUSES.includes(payment.status)) {
       throw conflictError('This payment can no longer be verified');
     }
+    if (payment.paymentType === 'FINAL') {
+      const hiring = await loadEligibleHiring(payment.hiringId, userId, 'FINAL');
+      const expectedFinalAmount = await getFinalPaymentAmount(hiring);
+      if (payment.amount !== expectedFinalAmount) {
+        throw conflictError('Final payment amount no longer matches the remaining balance');
+      }
+    }
 
     const remotePayment = await razorpayRequest(
       `/payments/${encodeURIComponent(razorpayPaymentId)}`,
@@ -350,6 +413,14 @@ export function createPaymentService({
       return presentPayment(await Payment.findById(payment._id));
     }
 
+    if (payment.paymentType === 'FINAL') {
+      const hiring = await loadEligibleHiring(payment.hiringId, userId, 'FINAL');
+      const expectedFinalAmount = await getFinalPaymentAmount(hiring);
+      if (payment.amount !== expectedFinalAmount) {
+        throw conflictError('Final payment amount no longer matches the remaining balance');
+      }
+    }
+
     return presentPayment(await markSuccessfulPayment(
       payment,
       razorpayPaymentId,
@@ -359,7 +430,7 @@ export function createPaymentService({
 
   async function getHiringPayments(userId, hiringId) {
     const hiring = await Hiring.findById(hiringId).select(
-      'employerId workerId title status negotiationStatus agreementFinalized finalAgreedAmount finalCompensationType',
+      'employerId workerId title status serviceStatus negotiationStatus agreementFinalized finalAgreedAmount finalCompensationType',
     );
     if (!hiring) throw notFoundError('Hiring not found');
 
@@ -383,19 +454,45 @@ export function createPaymentService({
     const payments = await Payment.find({ hiringId: hiring._id })
       .sort({ createdAt: -1, _id: -1 })
       .lean();
-
+    const advancePayment = payments.find(
+      (payment) => payment.paymentType === 'ADVANCE' && payment.status === 'SUCCESS',
+    );
+    const totalAmount = finalized ? calculateTotalAmountPaise(hiring.finalAgreedAmount) : null;
+    const finalPayment = payments.find(
+      (payment) => payment.paymentType === 'FINAL' && payment.status === 'SUCCESS',
+    );
+    const totalPaidAmount = payments
+      .filter((payment) => payment.status === 'SUCCESS')
+      .reduce((total, payment) => total + payment.amount, 0);
     return {
       hiringId: String(hiring._id),
       title: hiring.title,
       status: hiring.status,
+      serviceStatus: hiring.serviceStatus ?? 'NOT_STARTED',
       finalized,
       finalAgreedAmount: finalized ? hiring.finalAgreedAmount : null,
       finalCompensationType: finalized ? hiring.finalCompensationType : null,
       advancePercentage: finalized ? percentage : null,
-      advanceAmount,
-      remainingAmount: finalized && advanceAmount !== null
-        ? Math.max(0, Math.round(hiring.finalAgreedAmount * 100) - advanceAmount)
+      advanceAmount: advancePayment?.amount ?? advanceAmount,
+      remainingAmount: finalized && totalAmount !== null && (advancePayment || advanceAmount !== null)
+        ? Math.max(0, totalAmount - (advancePayment?.amount ?? advanceAmount))
         : null,
+      advancePaymentStatus: paymentState(payments.find((payment) => payment.paymentType === 'ADVANCE')),
+      finalPaymentStatus: paymentState(payments.find((payment) => payment.paymentType === 'FINAL')),
+      advancePaidAmount: advancePayment?.amount ?? 0,
+      finalPaidAmount: finalPayment?.amount ?? 0,
+      totalPaidAmount,
+      paidPercentage: totalAmount === null
+        ? 0
+        : Math.min(100, Math.round((totalPaidAmount / totalAmount) * 100)),
+      remainingBalanceAmount: totalAmount === null
+        ? null
+        : Math.max(0, totalAmount - totalPaidAmount),
+      paymentStatus: totalAmount !== null && totalPaidAmount >= totalAmount
+        ? 'FULLY_PAID'
+        : totalPaidAmount > 0
+          ? 'PARTIALLY_PAID'
+          : 'UNPAID',
       canPay: Boolean(
         isEmployer
         && finalized
@@ -404,6 +501,18 @@ export function createPaymentService({
         && config.razorpayKeyId
         && config.razorpayKeySecret
         && !payments.some((payment) => payment.status === 'SUCCESS' && payment.paymentType === 'ADVANCE'),
+      ),
+      canPayFinal: Boolean(
+        isEmployer
+        && finalized
+        && hiring.status === 'Completed'
+        && hiring.serviceStatus === 'EMPLOYER_CONFIRMED'
+        && advancePayment
+        && totalAmount !== null
+        && advancePayment.amount < totalAmount
+        && config.razorpayKeyId
+        && config.razorpayKeySecret
+        && !payments.some((payment) => payment.status === 'SUCCESS' && payment.paymentType === 'FINAL'),
       ),
       payments: payments.map((payment) => presentPayment(payment)),
     };
@@ -518,6 +627,7 @@ export function createPaymentService({
 
   return {
     createAdvanceOrder,
+    createFinalOrder,
     verifyPayment,
     getHiringPayments,
     getMyPayments,

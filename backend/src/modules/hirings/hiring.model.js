@@ -9,6 +9,13 @@ const HIRING_STATUSES = [
   'Cancelled',
 ];
 const ACTIVE_HIRING_STATUSES = ['Pending', 'Active'];
+const SERVICE_STATUSES = [
+  'NOT_STARTED',
+  'IN_PROGRESS',
+  'AWAITING_EMPLOYER_CONFIRMATION',
+  'EMPLOYER_CONFIRMED',
+  'DISPUTED',
+];
 
 const hiringSchema = new mongoose.Schema(
   {
@@ -60,6 +67,15 @@ const hiringSchema = new mongoose.Schema(
       enum: HIRING_STATUSES,
       default: 'Pending',
     },
+    serviceStatus: {
+      type: String,
+      enum: SERVICE_STATUSES,
+      default: 'NOT_STARTED',
+    },
+    completedAt: { type: Date },
+    employerConfirmedAt: { type: Date },
+    disputedAt: { type: Date },
+    disputeDescription: { type: String, trim: true, maxlength: 2000 },
     negotiationStatus: {
       type: String,
       enum: ['Pending', 'Countered', 'Accepted', 'Rejected'],
@@ -127,4 +143,5 @@ hiringSchema.index(
 
 const Hiring = mongoose.model('Hiring', hiringSchema);
 
+export { SERVICE_STATUSES };
 export default Hiring;

@@ -16,6 +16,12 @@ export const createOrderHandler = forwardErrors(async (req, res) => {
   res.status(201).json({ success: true, data: result });
 });
 
+export const createFinalOrderHandler = forwardErrors(async (req, res) => {
+  const { hiringId } = req.validatedBody;
+  const result = await paymentService.createFinalOrder(req.user.id, hiringId);
+  res.status(201).json({ success: true, data: result });
+});
+
 export const verifyPaymentHandler = forwardErrors(async (req, res) => {
   const payment = await paymentService.verifyPayment(req.user.id, req.validatedBody);
   res.status(200).json({ success: true, data: payment });

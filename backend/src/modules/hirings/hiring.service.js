@@ -12,6 +12,7 @@ import Requirement from '../requirements/requirement.model.js';
 import Invitation from '../invitations/invitation.model.js';
 import '../users/user.model.js';
 import WorkerProfile from '../workers/worker.model.js';
+import Payment from '../payments/payment.model.js';
 import Hiring from './hiring.model.js';
 import { VALID_STATUS_TRANSITIONS } from './hiring.validation.js';
 import {
@@ -42,6 +43,20 @@ const HIRING_POPULATION = [
 ];
 
 const isSameId = (left, right) => String(left) === String(right);
+
+async function addAdvancePaidFlag(hirings) {
+  if (hirings.length === 0) return hirings;
+  const paidAdvances = await Payment.find({
+    hiringId: { $in: hirings.map((hiring) => hiring._id) },
+    paymentType: 'ADVANCE',
+    status: 'SUCCESS',
+  }).select('hiringId').lean();
+  const paidHiringIds = new Set(paidAdvances.map(({ hiringId }) => String(hiringId)));
+  return hirings.map((hiring) => ({
+    ...hiring,
+    advancePaid: paidHiringIds.has(String(hiring._id)),
+  }));
+}
 
 async function withSchemaValidation(operation) {
   try {
@@ -126,7 +141,7 @@ async function paginate(filter, { page, limit }) {
     Hiring.countDocuments(filter),
   ]);
   return {
-    items,
+    items: await addAdvancePaidFlag(items),
     meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
   };
 }
@@ -214,7 +229,7 @@ export async function createHiring(employerUserId, payload) {
   }
 }
 
-export function getEmployerHirings(employerUserId, filters = {}) {
+export async function getEmployerHirings(employerUserId, filters = {}) {
   const { page, limit } = readPagination(filters);
   const filter = {
     employerId: employerUserId,
@@ -243,7 +258,9 @@ export async function getHiringById(hiringId, userId) {
       throw forbiddenError('You are not authorized to view this hiring');
     }
   }
-  return populateHiring(hiring);
+  const populated = await populateHiring(hiring);
+  const [withAdvanceState] = await addAdvancePaidFlag([populated.toObject()]);
+  return withAdvanceState;
 }
 
 export async function respondToHiring(hiringId, workerUserId, decision) {
@@ -309,6 +326,9 @@ export async function updateHiringStatus(hiringId, userId, nextStatus) {
         : 'Workers may only cancel an accepted or active hiring',
     );
   }
+  if (nextStatus === 'Completed' && hiring.serviceStatus !== 'EMPLOYER_CONFIRMED') {
+    throw conflictError('The employer must confirm the completed service before completing this hiring');
+  }
 
   const allowedTransitions = VALID_STATUS_TRANSITIONS[hiring.status] ?? [];
   if (!allowedTransitions.includes(nextStatus)) {
@@ -320,11 +340,126 @@ export async function updateHiringStatus(hiringId, userId, nextStatus) {
     ]);
   }
 
+  const updates = { status: nextStatus };
+  if (nextStatus === 'Active') updates.serviceStatus = 'IN_PROGRESS';
   const updated = await Hiring.findOneAndUpdate(
     { _id: hiring._id, status: hiring.status },
-    { $set: { status: nextStatus } },
+    { $set: updates },
     { new: true, runValidators: true },
   );
   if (!updated) throw conflictError('Hiring status changed; reload and try again');
+  return populateHiring(updated);
+}
+
+async function requireSuccessfulAdvance(hiringId) {
+  const advance = await Payment.findOne({
+    hiringId,
+    paymentType: 'ADVANCE',
+    status: 'SUCCESS',
+  }).select('_id').lean();
+  if (!advance) {
+    throw conflictError('The employer must pay the advance before service completion');
+  }
+}
+
+async function loadHiringForParticipant(hiringId, userId, role) {
+  const hiring = await Hiring.findById(hiringId);
+  if (!hiring) throw notFoundError('Hiring not found');
+
+  if (role === 'worker') {
+    const workerProfile = await getWorkerProfileForUser(userId);
+    if (!isSameId(hiring.workerId, workerProfile._id)) {
+      throw forbiddenError('Only the assigned worker can update service completion');
+    }
+  } else if (!isSameId(hiring.employerId, userId)) {
+    throw forbiddenError('Only the hiring employer can verify service completion');
+  }
+  return hiring;
+}
+
+export async function markServiceCompleted(hiringId, workerUserId) {
+  const hiring = await loadHiringForParticipant(hiringId, workerUserId, 'worker');
+  if (hiring.status !== 'Active') {
+    throw conflictError('Service completion is available only for an active hiring');
+  }
+  if (!['IN_PROGRESS', 'NOT_STARTED'].includes(hiring.serviceStatus ?? 'NOT_STARTED')) {
+    throw conflictError('This service is not available for completion');
+  }
+  await requireSuccessfulAdvance(hiring._id);
+
+  const completedAt = new Date();
+  const updated = await Hiring.findOneAndUpdate(
+    {
+      _id: hiring._id,
+      workerId: hiring.workerId,
+      status: 'Active',
+      $or: [
+        { serviceStatus: 'IN_PROGRESS' },
+        { serviceStatus: 'NOT_STARTED' },
+        { serviceStatus: { $exists: false } },
+      ],
+    },
+    {
+      $set: {
+        serviceStatus: 'AWAITING_EMPLOYER_CONFIRMATION',
+        completedAt,
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!updated) throw conflictError('Service status changed; reload and try again');
+  return populateHiring(updated);
+}
+
+export async function confirmServiceCompletion(hiringId, employerUserId) {
+  const hiring = await loadHiringForParticipant(hiringId, employerUserId, 'employer');
+  if (hiring.status !== 'Active' || hiring.serviceStatus !== 'AWAITING_EMPLOYER_CONFIRMATION') {
+    throw conflictError('Only a worker-completed active service can be confirmed');
+  }
+  await requireSuccessfulAdvance(hiring._id);
+
+  const updated = await Hiring.findOneAndUpdate(
+    {
+      _id: hiring._id,
+      employerId: employerUserId,
+      status: 'Active',
+      serviceStatus: 'AWAITING_EMPLOYER_CONFIRMATION',
+    },
+    {
+      $set: {
+        status: 'Completed',
+        serviceStatus: 'EMPLOYER_CONFIRMED',
+        employerConfirmedAt: new Date(),
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!updated) throw conflictError('Service status changed; reload and try again');
+  return populateHiring(updated);
+}
+
+export async function reportServiceProblem(hiringId, employerUserId, description) {
+  const hiring = await loadHiringForParticipant(hiringId, employerUserId, 'employer');
+  if (hiring.status !== 'Active' || hiring.serviceStatus !== 'AWAITING_EMPLOYER_CONFIRMATION') {
+    throw conflictError('A problem can be reported only while awaiting employer confirmation');
+  }
+
+  const updated = await Hiring.findOneAndUpdate(
+    {
+      _id: hiring._id,
+      employerId: employerUserId,
+      status: 'Active',
+      serviceStatus: 'AWAITING_EMPLOYER_CONFIRMATION',
+    },
+    {
+      $set: {
+        serviceStatus: 'DISPUTED',
+        disputedAt: new Date(),
+        disputeDescription: description,
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!updated) throw conflictError('Service status changed; reload and try again');
   return populateHiring(updated);
 }

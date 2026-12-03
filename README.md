@@ -123,6 +123,15 @@ Checkout payment signatures and provider status. When configured, it also
 verifies webhook signatures and reconciles captured, failed, and refunded
 payments.
 
+After the advance succeeds and the work is active, the worker can mark it
+completed. The employer must confirm completion or report a problem before a
+final payment is allowed. After confirmation, the employer can create the
+remaining-balance order with `POST /api/payments/create-final-order`; the
+backend subtracts successful advance payments from the finalized amount and
+reports the paid percentage and balance due through the hiring payment summary.
+This MVP collects payments into the configured Razorpay merchant account; it
+does not provide escrow or automatically pay workers.
+
 ## Frontend
 
 Start the backend, then run `npm install` and `npm run dev` from `frontend/`.

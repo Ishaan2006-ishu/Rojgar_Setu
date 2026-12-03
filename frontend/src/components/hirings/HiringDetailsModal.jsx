@@ -8,6 +8,7 @@ import { useLanguage } from '../../i18n/useLanguage.js';
 import { HiringStatusBadge } from '../status/HiringStatusBadge.jsx';
 import { HiringNegotiation } from './HiringNegotiation.jsx';
 import { HiringPaymentSection } from './HiringPaymentSection.jsx';
+import { EmployerWorkVerification } from './EmployerWorkVerification.jsx';
 
 function counterpartFor(hiring, role, t) {
   if (role === 'employer') {
@@ -184,6 +185,13 @@ export function HiringDetailsModal({ isOpen, hiring, role, token, onUpdated, onC
             <Detail label={t('hirings.lastUpdated', 'Last updated')}>{formatDate(hiring.updatedAt, t, true)}</Detail>
           </dl>
         </section>
+
+        <EmployerWorkVerification
+          hiring={hiring}
+          role={role}
+          token={token}
+          onUpdated={onUpdated}
+        />
 
         {hiring.agreementFinalized && (
           <HiringPaymentSection

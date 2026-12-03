@@ -3,6 +3,7 @@ import { getApiErrorMessage } from '../../api/auth.js';
 import { useLanguage } from '../../i18n/useLanguage.js';
 import {
   createAdvanceOrder,
+  createFinalPaymentOrder,
   getHiringPayments,
   verifyAdvancePayment,
 } from '../../services/payments.js';
@@ -57,6 +58,7 @@ export function HiringPaymentSection({ hiring, role, token }) {
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [isPaying, setIsPaying] = useState(false);
+  const [activePaymentType, setActivePaymentType] = useState(null);
   const [isVerifying, setIsVerifying] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -90,7 +92,7 @@ export function HiringPaymentSection({ hiring, role, token }) {
     };
   }, [hiringId, reloadKey, token]);
 
-  async function verifyCheckoutResponse(paymentRecordId, response) {
+  async function verifyCheckoutResponse(paymentRecordId, response, paymentType) {
     if (verificationInProgressRef.current) return;
     verificationInProgressRef.current = true;
     setIsPaying(false);
@@ -104,7 +106,9 @@ export function HiringPaymentSection({ hiring, role, token }) {
       });
       setMessage(
         verified.status === 'SUCCESS'
-          ? t('hirings.paymentVerified', 'Advance payment verified successfully.')
+          ? paymentType === 'FINAL'
+            ? t('hirings.finalPaymentVerified', 'Final balance payment verified successfully.')
+            : t('hirings.paymentVerified', 'Advance payment verified successfully.')
           : t('hirings.paymentConfirming', 'Payment is being confirmed. Status will update when Razorpay confirms it.'),
       );
       await refreshPayments();
@@ -118,18 +122,23 @@ export function HiringPaymentSection({ hiring, role, token }) {
     } finally {
       verificationInProgressRef.current = false;
       paymentActionInProgressRef.current = false;
+      setActivePaymentType(null);
       setIsVerifying(false);
     }
   }
 
-  async function startPayment() {
+  async function startPayment(paymentType) {
     if (paymentActionInProgressRef.current || isPaying || isVerifying) return;
     paymentActionInProgressRef.current = true;
+    setActivePaymentType(paymentType);
     setIsPaying(true);
     setError('');
     setMessage('');
     try {
-      const result = await createAdvanceOrder(token, hiringId);
+      const createOrder = paymentType === 'FINAL'
+        ? createFinalPaymentOrder
+        : createAdvanceOrder;
+      const result = await createOrder(token, hiringId);
       await loadRazorpayCheckout();
       if (!window.Razorpay) {
         throw new Error(t('hirings.checkoutInitError', 'Razorpay Checkout did not initialize. Please retry.'));
@@ -140,13 +149,20 @@ export function HiringPaymentSection({ hiring, role, token }) {
         amount: result.order.amount,
         currency: result.order.currency,
         name: 'Rojgar Setu',
-        description: t('hirings.hiringAdvancePayment', 'Hiring advance payment'),
+        description: paymentType === 'FINAL'
+          ? t('hirings.hiringFinalPayment', 'Hiring final balance payment')
+          : t('hirings.hiringAdvancePayment', 'Hiring advance payment'),
         order_id: result.order.id,
         notes: { paymentRecordId: result.payment.id },
-        handler: (response) => verifyCheckoutResponse(result.payment.id, response),
+        handler: (response) => verifyCheckoutResponse(
+          result.payment.id,
+          response,
+          paymentType,
+        ),
         modal: {
           ondismiss: () => {
             setIsPaying(false);
+            setActivePaymentType(null);
             if (!verificationInProgressRef.current) {
               paymentActionInProgressRef.current = false;
             }
@@ -161,6 +177,7 @@ export function HiringPaymentSection({ hiring, role, token }) {
             : t('hirings.paymentFailed', 'Razorpay could not complete the payment.'),
         );
         setIsPaying(false);
+        setActivePaymentType(null);
         paymentActionInProgressRef.current = false;
         refreshPayments().catch((requestError) => {
           setError(getApiErrorMessage(requestError));
@@ -170,6 +187,7 @@ export function HiringPaymentSection({ hiring, role, token }) {
     } catch (requestError) {
       setError(getApiErrorMessage(requestError));
       setIsPaying(false);
+      setActivePaymentType(null);
       paymentActionInProgressRef.current = false;
     }
   }
@@ -202,6 +220,7 @@ export function HiringPaymentSection({ hiring, role, token }) {
       ) : (
         <>
           {paymentInfo?.finalized && (
+            <>
             <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <dt className="text-xs font-semibold uppercase tracking-wide text-[#71817a]">
@@ -223,27 +242,83 @@ export function HiringPaymentSection({ hiring, role, token }) {
               </div>
               <div>
                 <dt className="text-xs font-semibold uppercase tracking-wide text-[#71817a]">
-                  {t('hirings.remainingAmount', 'Remaining after advance')}
+                  {t('hirings.remainingBalance', 'Balance due')}
                 </dt>
                 <dd className="mt-1 text-sm text-[#28443a]">
-                  {paymentInfo.remainingAmount === null
+                  {paymentInfo.remainingBalanceAmount === null
                     ? t('common.notAvailable', 'Not available')
-                    : formatPaise(paymentInfo.remainingAmount)}
+                    : formatPaise(paymentInfo.remainingBalanceAmount)}
                 </dd>
               </div>
             </dl>
+            <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-[#e5ece7] pt-4 sm:grid-cols-3">
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wide text-[#71817a]">
+                  {t('hirings.advancePaymentStatus', 'Advance payment status')}
+                </dt>
+                <dd className="mt-1 text-sm text-[#28443a]">
+                  {t(
+                    `hirings.paymentStates.${String(paymentInfo.advancePaymentStatus ?? 'UNPAID').toLowerCase()}`,
+                    paymentInfo.advancePaymentStatus ?? 'UNPAID',
+                  )}
+                  {' · '}
+                  {formatPaise(paymentInfo.advancePaidAmount ?? 0)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wide text-[#71817a]">
+                  {t('hirings.finalPaymentStatus', 'Final balance status')}
+                </dt>
+                <dd className="mt-1 text-sm text-[#28443a]">
+                  {t(
+                    `hirings.paymentStates.${String(paymentInfo.finalPaymentStatus ?? 'UNPAID').toLowerCase()}`,
+                    paymentInfo.finalPaymentStatus ?? 'UNPAID',
+                  )}
+                  {' · '}
+                  {formatPaise(paymentInfo.finalPaidAmount ?? 0)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wide text-[#71817a]">
+                  {t('hirings.overallPaymentStatus', 'Overall payment status')}
+                </dt>
+                <dd className="mt-1 text-sm text-[#28443a]">
+                  {t(
+                    `hirings.paymentStates.${String(paymentInfo.paymentStatus ?? 'UNPAID').toLowerCase()}`,
+                    paymentInfo.paymentStatus ?? 'UNPAID',
+                  )}
+                  {' · '}
+                  {formatPaise(paymentInfo.totalPaidAmount ?? 0)}
+                  {' · '}
+                  {paymentInfo.paidPercentage ?? 0}%
+                </dd>
+              </div>
+            </dl>
+            </>
           )}
 
           {role === 'employer' && paymentInfo?.canPay && (
             <button
               type="button"
               className="submit-button mt-4"
-              onClick={startPayment}
+              onClick={() => startPayment('ADVANCE')}
               disabled={isPaying || isVerifying}
             >
-              {isPaying
+              {isPaying && activePaymentType === 'ADVANCE'
                 ? t('hirings.openingCheckout', 'Opening secure checkout…')
                 : t('hirings.payAdvance', 'Pay Advance')}
+            </button>
+          )}
+          {role === 'employer' && paymentInfo?.canPayFinal && (
+            <button
+              type="button"
+              className="submit-button mt-4"
+              onClick={() => startPayment('FINAL')}
+              disabled={isPaying || isVerifying}
+            >
+              {isPaying && activePaymentType === 'FINAL'
+                ? t('hirings.openingCheckout', 'Opening secure checkout…')
+                : t('hirings.payFinalBalance', 'Pay Remaining Amount')}
             </button>
           )}
 
@@ -265,7 +340,10 @@ export function HiringPaymentSection({ hiring, role, token }) {
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#f7faf8] px-3 py-2 text-sm"
                   >
                     <span className="font-medium text-[#28443a]">
-                      {payment.paymentType} · {formatPaise(payment.amount)}
+                      {t(
+                        `hirings.paymentTypes.${String(payment.paymentType ?? '').toLowerCase()}`,
+                        payment.paymentType,
+                      )} · {formatPaise(payment.amount)}
                     </span>
                     <span className="text-[#52675d]">
                       {t(`status.${String(payment.status ?? '').toLowerCase()}`, payment.status)}
