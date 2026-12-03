@@ -50,7 +50,7 @@ test('worker job matching authenticates, ranks available jobs, and paginates', a
   };
   const makeJob = (id, skills, createdAt, extras = {}) => ({
     _id: new mongoose.Types.ObjectId(id),
-    employer: employerUser._id,
+    employer: { _id: employerUser._id, name: 'Local Employer' },
     title: 'Electrical work',
     description: '',
     occupation: 'Electrician',
@@ -100,6 +100,9 @@ test('worker job matching authenticates, ranks available jobs, and paginates', a
         selectedFields = fields;
         return this;
       },
+      populate() {
+        return this;
+      },
       async lean() {
         return jobs.filter((job) =>
           filter.status === job.status && filter.occupation.$regex.test(job.occupation),
@@ -133,7 +136,7 @@ test('worker job matching authenticates, ranks available jobs, and paginates', a
       reasons: ['occupation_match', 'skills_match', 'location_match'],
     });
     assert.equal(result.data[0]._id, String(jobs[1]._id));
-    assert.equal('employer' in result.data[0], false);
+    assert.deepEqual(result.data[0].employer, { name: 'Local Employer' });
     assert.equal('address' in result.data[0].workLocation, false);
     assert.equal('coordinates' in result.data[0].workLocation, false);
     assert.match(selectedFields, /workLocation\.coordinates/);
@@ -209,7 +212,7 @@ test('employer worker matching checks ownership and returns ranked private-safe 
   };
   const makeWorker = (id, overrides = {}) => ({
     _id: new mongoose.Types.ObjectId(id),
-    userId: workerUser._id,
+    userId: { _id: workerUser._id, name: 'Aman Worker' },
     occupation: 'Electrician',
     skills: ['Wiring', 'Repairs'],
     experienceYears: 5,
@@ -257,6 +260,9 @@ test('employer worker matching checks ownership and returns ranked private-safe 
     return {
       select(fields) {
         selectedFields = fields;
+        return this;
+      },
+      populate() {
         return this;
       },
       async lean() {
@@ -310,8 +316,9 @@ test('employer worker matching checks ownership and returns ranked private-safe 
     });
     assert.equal(result.data[0]._id, String(workers[0]._id));
     assert.deepEqual(Object.keys(result.data[0]).sort(), [
-      '_id', 'experienceYears', 'location', 'match', 'occupation', 'skills',
+      '_id', 'experienceYears', 'location', 'match', 'name', 'occupation', 'skills',
     ]);
+    assert.equal(result.data[0].name, 'Aman Worker');
     assert.equal('availability' in result.data[0], false);
     assert.deepEqual(Object.keys(result.data[0].location), ['area', 'city']);
     assert.equal('userId' in result.data[0], false);
