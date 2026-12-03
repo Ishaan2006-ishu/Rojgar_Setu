@@ -1117,6 +1117,7 @@ button > svg {
 }
 
 .job-page-title h1,
+.recommendation-section .job-page-title h2,
 .job-detail-heading h1 {
   margin: 0;
   color: #18372e;
@@ -1171,6 +1172,15 @@ button > svg {
 .employer-job-list {
   display: grid;
   gap: 15px;
+}
+
+.recommendation-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+
+.recommendation-section .job-page-title h2 {
+  font-size: clamp(24px, 4vw, 32px);
+  letter-spacing: -1px;
 }
 
 .job-card {

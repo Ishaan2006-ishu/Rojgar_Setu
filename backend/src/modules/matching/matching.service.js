@@ -5,14 +5,14 @@ import { REQUIREMENT_STATUS } from '../requirements/requirement.constants.js';
 import { scoreWorkerForJob } from './matching.scorer.js';
 
 const matchableRequirementFields = [
-  'title', 'description', 'occupation', 'requiredSkills', 'requiredExperienceYears', 'workType',
+  'employer', 'title', 'description', 'occupation', 'requiredSkills', 'requiredExperienceYears', 'workType',
   'workLocation.area', 'workLocation.city', 'workLocation.coordinates',
   'schedule.startAt', 'schedule.endAt', 'schedule.durationHours',
   'vacanciesTotal', 'vacanciesFilled', 'pricing.method', 'pricing.amount',
   'pricing.currency', 'pricing.unit', 'status', 'createdAt',
 ].join(' ');
 const matchableWorkerFields = [
-  'occupation', 'skills', 'experienceYears', 'availability',
+  'userId', 'occupation', 'skills', 'experienceYears', 'availability',
   'location.area', 'location.city', 'location.coordinates',
   'preferredRadiusKm', 'profileStatus', '_id',
 ].join(' ');
@@ -31,6 +31,9 @@ function isAvailable(requirement) {
 function toRecommendedJob(requirement, match) {
   return {
     _id: String(requirement._id),
+    ...(requirement.employer?.name && {
+      employer: { name: requirement.employer.name },
+    }),
     title: requirement.title,
     description: requirement.description,
     occupation: requirement.occupation,
@@ -56,6 +59,7 @@ function toRecommendedJob(requirement, match) {
 function toRecommendedWorker(worker, match) {
   return {
     _id: String(worker._id),
+    ...(worker.userId?.name && { name: worker.userId.name }),
     occupation: worker.occupation,
     skills: worker.skills ?? [],
     experienceYears: worker.experienceYears,
@@ -114,6 +118,7 @@ export async function listMatchedJobs(user, { page, limit }) {
     $expr: { $lt: ['$vacanciesFilled', '$vacanciesTotal'] },
   })
     .select(matchableRequirementFields)
+    .populate('employer', 'name')
     .lean();
 
   const matches = scoreAndSortMatches(
@@ -154,6 +159,7 @@ export async function listMatchedWorkers(user, jobId, { page, limit }) {
     },
   })
     .select(matchableWorkerFields)
+    .populate('userId', 'name')
     .lean();
 
   const matches = scoreAndSortMatches(

@@ -86,6 +86,20 @@ Job discovery responses omit the employer reference and account details, full
 street addresses, and precise coordinates. They include only the work area and
 city for location.
 
+### Matching recommendations
+
+Worker-capable accounts can fetch ranked job suggestions from
+`GET /api/matching/jobs`. Employer-capable accounts can fetch ranked worker
+suggestions for a job they own from `GET /api/matching/workers/:jobId`.
+Both endpoints accept `page` and `limit` and return `data`, `meta`, and a
+`match.score` percentage. Recommendation responses include public display
+names only; worker account IDs, contact details, private addresses, and precise
+coordinates are not returned.
+
+The worker dashboard links recommendations to the existing job details and
+application flow. Employers can open recommendations from their posted jobs
+and send invitations through the existing invitation endpoint.
+
 ### Private chat
 
 Authenticated employers and workers can create a conversation from an accepted
