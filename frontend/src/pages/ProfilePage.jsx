@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { employerProfileApi, workerProfileApi } from '../api/profiles.js';
 import { useAuth } from '../auth/useAuth.js';
+import { useLanguage } from '../i18n/useLanguage.js';
 
 const emptyWorker = {
   occupation: '',
@@ -46,6 +47,11 @@ const emptyEmployer = {
 };
 
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const weekdayKeys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+function weekdayLabel(t, index) {
+  return t(`days.${weekdayKeys[index]}`, weekdays[index]);
+}
 
 function workerFormFromProfile(profile) {
   return {
@@ -178,12 +184,13 @@ function SelectField({ label, name, onChange, options, value }) {
 }
 
 function LocationFields({ form, onChange, onGeolocation, optional = false, locating }) {
+  const { t } = useLanguage();
   return (
     <fieldset className="profile-section">
-      <legend>Location</legend>
+      <legend>{t('profile.location', 'Location')}</legend>
       <div className="profile-field-grid">
         <Field
-          label="Longitude"
+          label={t('profile.longitude', 'Longitude')}
           name="longitude"
           onChange={onChange}
           type="number"
@@ -194,7 +201,7 @@ function LocationFields({ form, onChange, onGeolocation, optional = false, locat
           required={!optional}
         />
         <Field
-          label="Latitude"
+          label={t('profile.latitude', 'Latitude')}
           name="latitude"
           onChange={onChange}
           type="number"
@@ -204,8 +211,8 @@ function LocationFields({ form, onChange, onGeolocation, optional = false, locat
           step="any"
           required={!optional}
         />
-        <Field label="Area (optional)" name="area" onChange={onChange} value={form.area} />
-        <Field label="City (optional)" name="city" onChange={onChange} value={form.city} />
+        <Field label={t('profile.areaOptional', 'Area (optional)')} name="area" onChange={onChange} value={form.area} />
+        <Field label={t('profile.cityOptional', 'City (optional)')} name="city" onChange={onChange} value={form.city} />
       </div>
       <button
         className="profile-secondary-button"
@@ -214,13 +221,14 @@ function LocationFields({ form, onChange, onGeolocation, optional = false, locat
         type="button"
       >
         <MapPin size={16} />
-        {locating ? 'Finding location…' : 'Use current location'}
+        {locating ? t('profile.findingLocation', 'Finding location…') : t('profile.useCurrentLocation', 'Use current location')}
       </button>
     </fieldset>
   );
 }
 
 function WorkerForm({ form, onChange, setForm, onGeolocation, locating }) {
+  const { t } = useLanguage();
   const updateSchedule = (index, field, value) => {
     setForm((current) => ({
       ...current,
@@ -233,17 +241,17 @@ function WorkerForm({ form, onChange, setForm, onGeolocation, locating }) {
   return (
     <>
       <div className="profile-field-grid">
-        <Field label="Occupation" name="occupation" onChange={onChange} value={form.occupation} required />
+        <Field label={t('jobs.occupation', 'Occupation')} name="occupation" onChange={onChange} value={form.occupation} required />
         <Field
-          label="Skills (comma-separated)"
+          label={t('profile.skillsCommaSeparated', 'Skills (comma-separated)')}
           name="skills"
           onChange={onChange}
           value={form.skills}
-          placeholder="e.g. Carpentry, Painting"
+          placeholder={t('profile.skillsPlaceholder', 'e.g. Carpentry, Painting')}
           required
         />
         <Field
-          label="Years of experience"
+          label={t('profile.yearsExperience', 'Years of experience')}
           name="experienceYears"
           onChange={onChange}
           type="number"
@@ -252,7 +260,7 @@ function WorkerForm({ form, onChange, setForm, onGeolocation, locating }) {
           step="any"
         />
         <Field
-          label="Preferred radius (km)"
+          label={t('profile.preferredRadius', 'Preferred radius (km)')}
           name="preferredRadiusKm"
           onChange={onChange}
           type="number"
@@ -262,35 +270,40 @@ function WorkerForm({ form, onChange, setForm, onGeolocation, locating }) {
         />
       </div>
       <fieldset className="profile-section">
-        <legend>Expected compensation</legend>
+        <legend>{t('profile.expectedCompensation', 'Expected compensation')}</legend>
         <div className="profile-field-grid profile-field-grid-3">
-          <Field label="Minimum" name="compensationMin" onChange={onChange} type="number" value={form.compensationMin} min="0" step="any" />
-          <Field label="Maximum" name="compensationMax" onChange={onChange} type="number" value={form.compensationMax} min="0" step="any" />
-          <Field label="Currency" name="currency" onChange={onChange} value={form.currency} required />
+          <Field label={t('profile.minimum', 'Minimum')} name="compensationMin" onChange={onChange} type="number" value={form.compensationMin} min="0" step="any" />
+          <Field label={t('profile.maximum', 'Maximum')} name="compensationMax" onChange={onChange} type="number" value={form.compensationMax} min="0" step="any" />
+          <Field label={t('profile.currency', 'Currency')} name="currency" onChange={onChange} value={form.currency} required />
           <SelectField
-            label="Rate unit"
+            label={t('profile.rateUnit', 'Rate unit')}
             name="compensationUnit"
             onChange={onChange}
             value={form.compensationUnit}
-            options={['hour', 'day', 'month', 'job'].map((unit) => [unit, `Per ${unit}`])}
+            options={[
+              ['hour', t('profile.perHour', 'Per hour')],
+              ['day', t('profile.perDay', 'Per day')],
+              ['month', t('profile.perMonth', 'Per month')],
+              ['job', t('profile.perJob', 'Per job')],
+            ]}
           />
         </div>
       </fieldset>
       <LocationFields form={form} onChange={onChange} onGeolocation={onGeolocation} locating={locating} />
       <fieldset className="profile-section">
-        <legend>Availability</legend>
+        <legend>{t('profile.availability', 'Availability')}</legend>
         <div className="schedule-list">
           {form.availability.map((slot, index) => (
             <div className="schedule-row" key={`${index}-${slot.dayOfWeek}`}>
               <SelectField
-                label="Day"
+                label={t('profile.day', 'Day')}
                 name={`day-${index}`}
                 onChange={(event) => updateSchedule(index, 'dayOfWeek', event.target.value)}
                 value={String(slot.dayOfWeek)}
-                options={weekdays.map((day, dayIndex) => [String(dayIndex), day])}
+                options={weekdays.map((_, dayIndex) => [String(dayIndex), weekdayLabel(t, dayIndex)])}
               />
               <Field
-                label="From"
+                label={t('profile.from', 'From')}
                 name={`start-${index}`}
                 onChange={(event) => updateSchedule(index, 'start', event.target.value)}
                 type="time"
@@ -298,7 +311,7 @@ function WorkerForm({ form, onChange, setForm, onGeolocation, locating }) {
                 required
               />
               <Field
-                label="To"
+                label={t('profile.to', 'To')}
                 name={`end-${index}`}
                 onChange={(event) => updateSchedule(index, 'end', event.target.value)}
                 type="time"
@@ -306,7 +319,8 @@ function WorkerForm({ form, onChange, setForm, onGeolocation, locating }) {
                 required
               />
               <button
-                aria-label={`Remove ${weekdays[slot.dayOfWeek]} availability`}
+                aria-label={t('profile.removeAvailability', 'Remove {{day}} availability')
+                  .replace('{{day}}', weekdayLabel(t, slot.dayOfWeek))}
                 className="icon-button remove-slot"
                 onClick={() =>
                   setForm((current) => ({
@@ -331,101 +345,107 @@ function WorkerForm({ form, onChange, setForm, onGeolocation, locating }) {
           }
           type="button"
         >
-          <Plus size={16} /> Add time slot
+          <Plus size={16} /> {t('profile.addTimeSlot', 'Add time slot')}
         </button>
       </fieldset>
       <label className="profile-field" htmlFor="bio">
-        <span>Bio <small>({form.bio.length}/500)</small></span>
+        <span>{t('profile.bio', 'Bio')} <small>({form.bio.length}/500)</small></span>
         <textarea id="bio" name="bio" onChange={onChange} value={form.bio} maxLength="500" rows="4" />
       </label>
       <SelectField
-        label="Profile status"
+        label={t('profile.profileStatus', 'Profile status')}
         name="profileStatus"
         onChange={onChange}
         value={form.profileStatus}
-        options={['draft', 'active', 'paused'].map((status) => [status, status[0].toUpperCase() + status.slice(1)])}
+        options={['draft', 'active', 'paused'].map((status) => [status, t(`profile.${status}`, status)])}
       />
     </>
   );
 }
 
 function EmployerForm({ form, onChange, onGeolocation, locating }) {
+  const { t } = useLanguage();
   return (
     <>
       <div className="profile-field-grid">
         <SelectField
-          label="Employer type"
+          label={t('profile.employerType', 'Employer type')}
           name="employerType"
           onChange={onChange}
           value={form.employerType}
-          options={[['individual', 'Individual'], ['business', 'Business']]}
+          options={[
+            ['individual', t('profile.individual', 'Individual')],
+            ['business', t('profile.business', 'Business')],
+          ]}
         />
-        <Field label="Display name" name="displayName" onChange={onChange} value={form.displayName} required />
-        <Field label="Business category (optional)" name="businessCategory" onChange={onChange} value={form.businessCategory} />
+        <Field label={t('profile.displayName', 'Display name')} name="displayName" onChange={onChange} value={form.displayName} required />
+        <Field label={t('profile.businessCategoryOptional', 'Business category (optional)')} name="businessCategory" onChange={onChange} value={form.businessCategory} />
       </div>
       <label className="profile-field" htmlFor="description">
-        <span>Description <small>({form.description.length}/500)</small></span>
+        <span>{t('profile.description', 'Description')} <small>({form.description.length}/500)</small></span>
         <textarea id="description" name="description" onChange={onChange} value={form.description} maxLength="500" rows="4" />
       </label>
       <LocationFields form={form} onChange={onChange} onGeolocation={onGeolocation} locating={locating} optional />
       <SelectField
-        label="Employer status"
+        label={t('profile.employerStatus', 'Employer status')}
         name="status"
         onChange={onChange}
         value={form.status}
-        options={['active', 'paused'].map((status) => [status, status[0].toUpperCase() + status.slice(1)])}
+        options={['active', 'paused'].map((status) => [status, t(`profile.${status}`, status)])}
       />
     </>
   );
 }
 
 function ProfileView({ kind, profile, onEdit }) {
+  const { t } = useLanguage();
   const isWorker = kind === 'worker';
   const location = profile?.location ?? {};
+  const profileStatus = isWorker ? profile?.profileStatus : profile?.status;
   return (
     <article className="profile-card">
       <div className="profile-card-heading">
         <span className="profile-icon">{isWorker ? <UserRound size={23} /> : <BriefcaseBusiness size={23} />}</span>
         <div>
-          <p className="form-eyebrow">{isWorker ? profile?.profileStatus : profile?.status}</p>
+          <p className="form-eyebrow">{t(`profile.${profileStatus}`, profileStatus)}</p>
           <h2>{isWorker ? profile?.occupation : profile?.displayName}</h2>
         </div>
-        <button className="profile-secondary-button edit-profile-button" onClick={onEdit} type="button">Edit profile</button>
+        <button className="profile-secondary-button edit-profile-button" onClick={onEdit} type="button">{t('profile.editProfile', 'Edit profile')}</button>
       </div>
       <div className="profile-details">
         {isWorker ? (
           <>
-            <ProfileDetail label="Skills" value={(profile?.skills ?? []).join(', ')} />
-            <ProfileDetail label="Experience" value={`${profile?.experienceYears ?? 0} years`} />
+            <ProfileDetail label={t('profile.skills', 'Skills')} value={(profile?.skills ?? []).join(', ')} />
+            <ProfileDetail label={t('profile.experience', 'Experience')} value={`${profile?.experienceYears ?? 0} ${t('common.years', 'years')}`} />
             <ProfileDetail
-              label="Expected compensation"
+              label={t('profile.expectedCompensation', 'Expected compensation')}
               value={profile?.expectedCompensation
-                ? `${profile.expectedCompensation.currency ?? 'INR'} ${profile.expectedCompensation.min ?? 0}–${profile.expectedCompensation.max ?? 0} / ${profile.expectedCompensation.unit ?? 'day'}`
-                : 'Not specified'}
+                ? `${profile.expectedCompensation.currency ?? 'INR'} ${profile.expectedCompensation.min ?? 0}–${profile.expectedCompensation.max ?? 0} / ${profile.expectedCompensation.unit === 'day' ? t('profile.day', 'day') : profile.expectedCompensation.unit ?? t('profile.day', 'day')}`
+                : t('common.notSpecified', 'Not specified')}
             />
-            <ProfileDetail label="Preferred radius" value={`${profile?.preferredRadiusKm ?? 10} km`} />
-            <ProfileDetail label="Bio" value={profile?.bio || 'No bio added'} />
+            <ProfileDetail label={t('profile.preferredRadiusLabel', 'Preferred radius')} value={`${profile?.preferredRadiusKm ?? 10} km`} />
+            <ProfileDetail label={t('profile.bio', 'Bio')} value={profile?.bio || t('profile.noBio', 'No bio added')} />
             <ProfileDetail
-              label="Availability"
+              label={t('profile.availability', 'Availability')}
               value={profile?.availability?.length
-                ? profile.availability.map((slot) => `${weekdays[slot.dayOfWeek] ?? 'Day'} ${slot.start ?? ''}–${slot.end ?? ''}`).join(', ')
-                : 'Not specified'}
+                ? profile.availability.map((slot) => `${weekdayLabel(t, slot.dayOfWeek)} ${slot.start ?? ''}–${slot.end ?? ''}`).join(', ')
+                : t('common.notSpecified', 'Not specified')}
             />
           </>
         ) : (
           <>
-            <ProfileDetail label="Employer type" value={profile?.employerType} />
-            <ProfileDetail label="Business category" value={profile?.businessCategory || 'Not specified'} />
-            <ProfileDetail label="Description" value={profile?.description || 'No description added'} />
+            <ProfileDetail label={t('profile.employerType', 'Employer type')} value={t(`profile.${profile?.employerType}`, profile?.employerType)} />
+            <ProfileDetail label={t('profile.employerCategory', 'Business category')} value={profile?.businessCategory || t('common.notSpecified', 'Not specified')} />
+            <ProfileDetail label={t('profile.description', 'Description')} value={profile?.description || t('profile.noDescription', 'No description added')} />
           </>
         )}
         <ProfileDetail
-          label="Location"
+          label={t('profile.location', 'Location')}
           value={[
             location?.area,
             location?.city,
             location?.coordinates?.join(', '),
-          ].filter(Boolean).join(' · ') || 'Not specified'}
+          ].filter(Boolean).join(' · ') || t('common.notSpecified', 'Not specified')}
         />
       </div>
     </article>
@@ -450,14 +470,30 @@ function ProfileAlert({ children, success = false }) {
   );
 }
 
+const profileValidationKeys = {
+  'Occupation is required.': 'validation.profileOccupation',
+  'Add at least one skill.': 'validation.profileSkills',
+  'Experience must be a non-negative number.': 'validation.profileExperience',
+  'Enter a valid compensation range (maximum must be at least minimum).': 'validation.profileCompensation',
+  'Preferred radius must be at least 1 km.': 'validation.profileRadius',
+  'Enter both longitude and latitude.': 'validation.profileCoordinates',
+  'Longitude must be between -180 and 180.': 'validation.longitude',
+  'Latitude must be between -90 and 90.': 'validation.latitude',
+  'Each availability time slot must have a valid start time before its end time.': 'validation.profileAvailability',
+  'Display name is required.': 'validation.profileDisplayName',
+};
+
 export function ProfilePage({ kind }) {
   return <ProfilePageContent key={kind} kind={kind} />;
 }
 
 function ProfilePageContent({ kind }) {
-  const { token, user } = useAuth();
+  const { t } = useLanguage();
+  const { token, user, refreshUser } = useAuth();
   const isWorker = kind === 'worker';
-  const title = isWorker ? 'Worker profile' : 'Employer profile';
+  const title = isWorker
+    ? t('profile.worker', 'Worker profile')
+    : t('profile.employer', 'Employer profile');
   const apiClient = isWorker ? workerProfileApi : employerProfileApi;
   const initialForm = isWorker ? emptyWorker : emptyEmployer;
   const [profile, setProfile] = useState(null);
@@ -502,7 +538,7 @@ function ProfilePageContent({ kind }) {
   function useCurrentLocation() {
     setError('');
     if (!navigator.geolocation) {
-      setError('Location access is not available in this browser.');
+      setError(t('profile.useLocationError', 'Location access is not available in this browser.'));
       return;
     }
     setLocating(true);
@@ -516,7 +552,7 @@ function ProfilePageContent({ kind }) {
         setLocating(false);
       },
       (locationError) => {
-        setError(locationError.message || 'Could not get your current location.');
+        setError(locationError.message || t('profile.locationError', 'Could not get your current location.'));
         setLocating(false);
       },
       { enableHighAccuracy: false, timeout: 10000 },
@@ -555,7 +591,7 @@ function ProfilePageContent({ kind }) {
     setSuccess('');
     const validationMessage = validateForm();
     if (validationMessage) {
-      setError(validationMessage);
+      setError(t(profileValidationKeys[validationMessage], validationMessage));
       return;
     }
     setSubmitting(true);
@@ -567,7 +603,15 @@ function ProfilePageContent({ kind }) {
       setProfile(updatedProfile);
       setForm(isWorker ? workerFormFromProfile(updatedProfile) : employerFormFromProfile(updatedProfile));
       setEditing(false);
-      setSuccess(`${title} saved successfully.`);
+      if (!profile && refreshUser) {
+        try {
+          await refreshUser();
+        } catch (refreshError) {
+          setError(`${t('profile.accessRefreshError', 'Profile saved, but your access could not be updated. Reload the page to continue.')} ${getApiErrorMessage(refreshError)}`);
+        }
+      }
+      setSuccess(t('profile.saved', '{{profile}} saved successfully.')
+        .replace('{{profile}}', title));
     } catch (requestError) {
       setError(getApiErrorMessage(requestError));
     } finally {
@@ -593,29 +637,31 @@ function ProfilePageContent({ kind }) {
         <div className="profile-header-user">{user.email}</div>
       </header>
       <section className="profile-content">
-        <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={16} /> Dashboard</Link>
+        <Link className="profile-back-link" to="/dashboard"><ArrowLeft size={16} /> {t('navigation.dashboard', 'Dashboard')}</Link>
         <div className="profile-title-row">
           <div>
-            <p className="form-eyebrow">Your profile</p>
+            <p className="form-eyebrow">{t('profile.yourProfile', 'Your profile')}</p>
             <h1>{title}</h1>
             <p className="dashboard-description">
-              {isWorker ? 'Help local employers learn about your skills and availability.' : 'Share your details with local workers and build trusted connections.'}
+              {isWorker
+                ? t('profile.workerDescription', 'Help local employers learn about your skills and availability.')
+                : t('profile.employerDescription', 'Share your details with local workers and build trusted connections.')}
             </p>
           </div>
-          <div className="profile-switcher" aria-label="Profile type">
-            <Link className={isWorker ? 'selected' : ''} to="/profiles/worker">Worker</Link>
-            <Link className={!isWorker ? 'selected' : ''} to="/profiles/employer">Employer</Link>
+          <div className="profile-switcher" aria-label={t('profile.switchType', 'Profile type')}>
+            <Link className={isWorker ? 'selected' : ''} to="/profiles/worker">{t('roles.worker', 'Worker')}</Link>
+            <Link className={!isWorker ? 'selected' : ''} to="/profiles/employer">{t('roles.employer', 'Employer')}</Link>
           </div>
         </div>
         {error && <ProfileAlert>{error}</ProfileAlert>}
         {success && <ProfileAlert success>{success}</ProfileAlert>}
         {loading ? (
-          <div className="profile-skeleton" aria-label="Loading profile" role="status">
+          <div className="profile-skeleton" aria-label={t('profile.loadingProfile', 'Loading profile')} role="status">
             <span /><span /><span />
           </div>
         ) : !editing && !profile ? (
           <div className="profile-load-error">
-            <p>We couldn’t load your profile.</p>
+            <p>{t('profile.loadProfileError', 'We couldn’t load your profile.')}</p>
             <button
               className="profile-secondary-button"
               onClick={() => {
@@ -625,7 +671,7 @@ function ProfilePageContent({ kind }) {
               }}
               type="button"
             >
-              Try again
+              {t('common.retry', 'Try again')}
             </button>
           </div>
         ) : !editing && profile ? (
@@ -633,8 +679,10 @@ function ProfilePageContent({ kind }) {
         ) : (
           <form className="profile-form" noValidate onSubmit={handleSubmit}>
             <div className="profile-form-heading">
-              <h2>{profile ? 'Edit your details' : `Create your ${isWorker ? 'worker' : 'employer'} profile`}</h2>
-              <p>Fields are saved to your account and can be changed later.</p>
+              <h2>{profile
+                ? t('profile.editDetails', 'Edit your details')
+                : isWorker ? t('profile.createWorker', 'Create your worker profile') : t('profile.createEmployer', 'Create your employer profile')}</h2>
+              <p>{t('profile.fieldsSaved', 'Fields are saved to your account and can be changed later.')}</p>
             </div>
             {isWorker ? (
               <WorkerForm
@@ -654,15 +702,17 @@ function ProfilePageContent({ kind }) {
             )}
             <div className="profile-form-actions">
               {profile && (
-                <button className="profile-secondary-button" onClick={cancelEdit} type="button">Cancel</button>
+                <button className="profile-secondary-button" onClick={cancelEdit} type="button">{t('common.cancel', 'Cancel')}</button>
               )}
               <button className="submit-button" disabled={submitting} type="submit">
-                <Save size={17} /> {submitting ? 'Saving…' : profile ? 'Save changes' : 'Create profile'}
+                <Save size={17} /> {submitting
+                  ? t('jobs.saving', 'Saving…')
+                  : profile ? t('profile.saveChanges', 'Save changes') : t('profile.createProfile', 'Create profile')}
               </button>
             </div>
           </form>
         )}
-        <p className="profile-account-note"><Clock3 size={15} /> Signed in as {user.email}</p>
+        <p className="profile-account-note"><Clock3 size={15} /> {t('profile.signedInAs', 'Signed in as')} {user.email}</p>
       </section>
     </main>
   );

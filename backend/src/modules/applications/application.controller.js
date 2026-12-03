@@ -5,6 +5,10 @@ function toResponse(application, { forWorker = false } = {}) {
   const data = { ...(application.toObject?.() ?? application) };
   delete data.__v;
   if (forWorker) delete data.reviewedBy;
+  if (data.worker?.userId) {
+    const { userId, ...worker } = data.worker;
+    data.worker = { ...worker, name: userId.name };
+  }
   return data;
 }
 

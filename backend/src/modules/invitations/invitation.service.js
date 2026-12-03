@@ -13,6 +13,8 @@ import {
 import Invitation from './invitation.model.js';
 
 const NEWEST_FIRST = { createdAt: -1, _id: -1 };
+const WORKER_SUMMARY_FIELDS =
+  'occupation skills experienceYears expectedCompensation availability location.area location.city bio userId';
 
 async function withSchemaValidation(operation) {
   try {
@@ -106,12 +108,44 @@ export async function sendInvitation(user, requirementId, input) {
   }
 }
 
-export async function listReceivedInvitations(user, { page, limit }) {
+async function paginateInvitations(filter, { page, limit }, populate) {
+  const [items, total] = await Promise.all([
+    Invitation.find(filter)
+      .populate(populate)
+      .sort(NEWEST_FIRST)
+      .skip((page - 1) * limit)
+      .limit(limit),
+    Invitation.countDocuments(filter),
+  ]);
+  return {
+    items,
+    meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+  };
+}
+
+export async function listReceivedInvitations(user, { page, limit, status }) {
   const workerProfile = await getWorkerProfile(user);
-  const filter = { workerProfile: workerProfile._id };
+  const filter = {
+    workerProfile: workerProfile._id,
+    ...(status && { status }),
+  };
+  return paginateInvitations(filter, { page, limit }, 'requirement');
+}
+
+export async function listSentInvitations(user, { page, limit, status }) {
+  assertEmployer(user);
+  const filter = {
+    employer: user._id,
+    ...(status && { status }),
+  };
   const [items, total] = await Promise.all([
     Invitation.find(filter)
       .populate('requirement')
+      .populate({
+        path: 'workerProfile',
+        select: WORKER_SUMMARY_FIELDS,
+        populate: { path: 'userId', select: 'name' },
+      })
       .sort(NEWEST_FIRST)
       .skip((page - 1) * limit)
       .limit(limit),

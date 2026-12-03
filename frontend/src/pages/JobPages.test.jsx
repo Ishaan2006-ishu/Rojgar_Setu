@@ -1,13 +1,22 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext } from '../auth/auth-context.js';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { applicationsApi } from '../services/applications.js';
 import { jobsApi } from '../services/jobs.js';
+import { getDiscoverableJob } from '../api/discovery.js';
 import {
   EmployerJobsPage,
+  JobDetailsPage,
   JobListingPage,
   JobPostingPage,
 } from './JobPages.jsx';
+
+vi.mock('../services/applications.js', () => ({
+  applicationsApi: {
+    apply: vi.fn(),
+  },
+}));
 
 vi.mock('../services/jobs.js', () => ({
   jobsApi: {
@@ -18,6 +27,9 @@ vi.mock('../services/jobs.js', () => ({
     update: vi.fn(),
     close: vi.fn(),
   },
+}));
+vi.mock('../api/discovery.js', () => ({
+  getDiscoverableJob: vi.fn(),
 }));
 
 const requirement = {
@@ -34,10 +46,10 @@ const requirement = {
   status: 'open',
 };
 
-function renderPage(page) {
+function renderPage(page, { capabilities = ['employer'], initialEntries = ['/'] } = {}) {
   return render(
-    <AuthContext.Provider value={{ token: 'access-token', user: { capabilities: ['employer'] } }}>
-      <MemoryRouter>{page}</MemoryRouter>
+    <AuthContext.Provider value={{ token: 'access-token', user: { capabilities } }}>
+      <MemoryRouter initialEntries={initialEntries}>{page}</MemoryRouter>
     </AuthContext.Provider>,
   );
 }
@@ -66,6 +78,134 @@ describe('job pages', () => {
     vi.clearAllMocks();
   });
 
+  it('submits a cover note and links to applications after success', async () => {
+    jobsApi.getById.mockResolvedValue(requirement);
+    applicationsApi.apply.mockResolvedValue({ _id: 'application-1', status: 'pending' });
+
+    renderPage(
+      <Routes>
+        <Route path="/jobs/:id" element={<JobDetailsPage />} />
+      </Routes>,
+      { capabilities: ['worker'], initialEntries: ['/jobs/requirement-1'] },
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Paint community hall' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Cover note (optional)'), {
+      target: { value: 'I have five years of painting experience.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(await screen.findByText('Your application has been submitted.')).toBeInTheDocument();
+    expect(applicationsApi.apply).toHaveBeenCalledWith(
+      'access-token',
+      'requirement-1',
+      { message: 'I have five years of painting experience.' },
+    );
+    expect(screen.getByRole('link', { name: 'View my applications' })).toHaveAttribute('href', '/applications');
+  });
+
+  it('submits the required offer amount for open-to-offers jobs', async () => {
+    const openToOffersRequirement = {
+      ...requirement,
+      pricing: { method: 'open_to_offers', currency: 'INR', unit: 'per_job' },
+    };
+    jobsApi.getById.mockResolvedValue(openToOffersRequirement);
+    applicationsApi.apply.mockResolvedValue({ _id: 'application-2', status: 'pending' });
+
+    renderPage(
+      <Routes>
+        <Route path="/jobs/:id" element={<JobDetailsPage />} />
+      </Routes>,
+      { capabilities: ['worker'], initialEntries: ['/jobs/requirement-1'] },
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Paint community hall' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Your offer amount'), { target: { value: '1250' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    await screen.findByText('Your application has been submitted.');
+    expect(applicationsApi.apply).toHaveBeenCalledWith(
+      'access-token',
+      'requirement-1',
+      { offer: { amount: 1250 } },
+    );
+  });
+
+  it('disables the apply action while the submission is in progress', async () => {
+    let finishSubmission;
+    jobsApi.getById.mockResolvedValue(requirement);
+    applicationsApi.apply.mockReturnValue(new Promise((resolve) => {
+      finishSubmission = resolve;
+    }));
+
+    renderPage(
+      <Routes>
+        <Route path="/jobs/:id" element={<JobDetailsPage />} />
+      </Routes>,
+      { capabilities: ['worker'], initialEntries: ['/jobs/requirement-1'] },
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Paint community hall' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(screen.getByRole('button', { name: 'Submitting application…' })).toBeDisabled();
+    finishSubmission({ _id: 'application-3', status: 'pending' });
+    expect(await screen.findByText('Your application has been submitted.')).toBeInTheDocument();
+  });
+
+  it('handles duplicate applications and displays the backend message', async () => {
+    jobsApi.getById.mockResolvedValue(requirement);
+    applicationsApi.apply.mockRejectedValue({
+      response: { data: { error: { message: 'You have already applied to this requirement' } } },
+    });
+
+    renderPage(
+      <Routes>
+        <Route path="/jobs/:id" element={<JobDetailsPage />} />
+      </Routes>,
+      { capabilities: ['worker'], initialEntries: ['/jobs/requirement-1'] },
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Paint community hall' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(await screen.findByText('You have already applied to this requirement')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View my applications' })).toHaveAttribute('href', '/applications');
+  });
+
+  it('shows the backend submission error without marking the application submitted', async () => {
+    jobsApi.getById.mockResolvedValue(requirement);
+    applicationsApi.apply.mockRejectedValue({
+      response: { data: { error: { message: 'Applications are closed' } } },
+    });
+
+    renderPage(
+      <Routes>
+        <Route path="/jobs/:id" element={<JobDetailsPage />} />
+      </Routes>,
+      { capabilities: ['worker'], initialEntries: ['/jobs/requirement-1'] },
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Paint community hall' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Applications are closed');
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeInTheDocument();
+  });
+
+  it('prevents non-workers from applying', async () => {
+    jobsApi.getById.mockResolvedValue(requirement);
+
+    renderPage(
+      <Routes>
+        <Route path="/jobs/:id" element={<JobDetailsPage />} />
+      </Routes>,
+      { capabilities: ['employer'], initialEntries: ['/jobs/requirement-1'] },
+    );
+
+    expect(await screen.findByText('Worker access is required to apply for this job.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument();
+    expect(applicationsApi.apply).not.toHaveBeenCalled();
+  });
+
   it('lists opportunities with their pricing type labels', async () => {
     jobsApi.listAvailable.mockResolvedValue({
       data: [
@@ -83,6 +223,44 @@ describe('job pages', () => {
     expect(document.querySelector('.job-card .pricing-open_to_offers')).toHaveTextContent('Open to offers');
     expect(document.querySelector('.job-card .pricing-negotiable')).toHaveTextContent('Negotiable');
     expect(screen.getAllByText('Central, Pune')).toHaveLength(3);
+  });
+
+  it('uses the discovery detail route for jobs opened from discovery search', async () => {
+    getDiscoverableJob.mockResolvedValue(requirement);
+
+    renderPage(
+      <Routes>
+        <Route path="/jobs/:id" element={<JobDetailsPage />} />
+      </Routes>,
+      {
+      capabilities: ['worker'],
+      initialEntries: [{
+        pathname: '/jobs/requirement-1',
+        state: { source: 'job-discovery' },
+      }],
+      },
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Paint community hall' })).toBeInTheDocument();
+    expect(getDiscoverableJob).toHaveBeenCalledWith('access-token', 'requirement-1');
+    expect(jobsApi.getById).not.toHaveBeenCalled();
+  });
+
+  it('hides employer job links and pages from worker-only accounts', async () => {
+    jobsApi.listAvailable.mockResolvedValue({ data: [requirement] });
+    const { rerender } = renderPage(<JobListingPage />, { capabilities: ['worker'] });
+
+    expect(await screen.findByRole('heading', { name: 'Browse jobs' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Post a job' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'My posted jobs' })).not.toBeInTheDocument();
+
+    rerender(
+      <AuthContext.Provider value={{ token: 'access-token', user: { capabilities: ['worker'] } }}>
+        <MemoryRouter><JobPostingPage /></MemoryRouter>
+      </AuthContext.Provider>,
+    );
+    expect(await screen.findByRole('heading', { name: 'Employer access required' })).toBeInTheDocument();
+    expect(jobsApi.create).not.toHaveBeenCalled();
   });
 
   it('validates required fields before creating a requirement', async () => {
