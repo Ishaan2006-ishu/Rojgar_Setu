@@ -1,9 +1,15 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, BriefcaseBusiness, MapPin, UserRound } from 'lucide-react';
+import { ArrowLeft, BriefcaseBusiness } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
+import {
+  RecommendedJobCard,
+  RecommendedWorkerCard,
+  RecommendationSection,
+} from '../components/recommendations/RecommendationComponents.jsx';
 import { useLanguage } from '../i18n/useLanguage.js';
+import { invitationsApi } from '../services/invitations.js';
 import { jobsApi } from '../services/jobs.js';
 import { getMatchedJobs, getMatchedWorkers } from '../services/matching.js';
 
@@ -11,6 +17,11 @@ const PAGE_SIZE = 20;
 
 function recordId(record) {
   return record?._id ?? record?.id;
+}
+
+function scoreOf(record) {
+  const score = Number(record?.match?.score);
+  return Number.isFinite(score) ? score : 0;
 }
 
 function MatchingHeader({ currentPath, children }) {
@@ -26,29 +37,6 @@ function MatchingHeader({ currentPath, children }) {
         {children && <Link aria-current="page" to={currentPath}>{children}</Link>}
       </nav>
     </header>
-  );
-}
-
-function MatchReasons({ reasons = [], t }) {
-  if (!reasons.length) return null;
-  const reasonKeys = {
-    occupation_match: 'scoreReasonOccupation',
-    skills_match: 'scoreReasonSkills',
-    location_match: 'scoreReasonLocation',
-    experience_match: 'scoreReasonExperience',
-    availability_match: 'scoreReasonAvailability',
-  };
-  return (
-    <ul className="flex flex-wrap gap-2 p-0" aria-label={t('matching.matchReasons', 'Why this matches')}>
-      {reasons.map((reason) => {
-        const key = reasonKeys[reason];
-        return (
-          <li className="list-none rounded-full bg-[#eef7f0] px-3 py-1 text-xs font-semibold text-[#246340]" key={reason}>
-            {key ? t(`matching.${key}`, reason) : reason}
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 
@@ -70,7 +58,7 @@ export function WorkerRecommendedJobsPage() {
           throw new Error(t('states.incompleteList', 'The list response was incomplete. Please try again.'));
         }
         if (!active) return;
-        setJobs(response.data);
+        setJobs([...response.data].sort((left, right) => scoreOf(right) - scoreOf(left)));
         setTotalPages(response.meta.totalPages);
         setStatus('ready');
         setError('');
@@ -87,6 +75,15 @@ export function WorkerRecommendedJobsPage() {
     return () => { active = false; };
   }, [page, reloadKey, t, token]);
 
+  useEffect(() => {
+    const refreshOnFocus = () => {
+      setStatus('loading');
+      setReloadKey((key) => key + 1);
+    };
+    window.addEventListener('focus', refreshOnFocus);
+    return () => window.removeEventListener('focus', refreshOnFocus);
+  }, []);
+
   return (
     <main className="dashboard-page">
       <MatchingHeader currentPath="/jobs/recommended" />
@@ -94,49 +91,25 @@ export function WorkerRecommendedJobsPage() {
         <Link className="profile-back-link" to="/jobs">
           <ArrowLeft size={15} /> {t('matching.returnToJobs', 'Back to jobs')}
         </Link>
-        <div className="job-page-title">
-          <div>
-            <p className="form-eyebrow">{t('jobs.localOpportunities', 'Local opportunities')}</p>
-            <h1>{t('matching.recommendations', 'Recommended jobs')}</h1>
-            <p className="dashboard-description">{t('matching.recommendationsDescription', 'Open jobs ranked by how well they match your profile.')}</p>
-          </div>
+        <div className="mb-5 flex flex-wrap justify-end">
           <Link className="profile-secondary-button" to="/jobs/discover">{t('jobs.discoverJobs', 'Discover jobs')}</Link>
         </div>
-        {status === 'loading' && <p role="status">{t('matching.loadingRecommendations', 'Loading recommendations…')}</p>}
-        {status === 'error' && (
-          <div className="job-state-card" role="alert">
-            <p>{error}</p>
-            <button className="profile-secondary-button" type="button" onClick={() => {
+        <RecommendationSection
+          title={t('matching.recommendations', 'Recommended jobs')}
+          description={t('matching.recommendationsDescription', 'Open jobs ranked by how well they match your profile.')}
+          status={status}
+          loadingText={t('matching.loadingRecommendations', 'Loading recommendations…')}
+          error={error}
+          emptyText={t('matching.noRecommendations', 'No job recommendations yet. Complete your worker profile and check back.')}
+          onRetry={() => {
               setStatus('loading');
               setReloadKey((key) => key + 1);
-            }}>
-              {t('common.retry', 'Try again')}
-            </button>
-          </div>
-        )}
-        {status === 'ready' && jobs.length === 0 && (
-          <div className="job-state-card"><p>{t('matching.noRecommendations', 'No job recommendations yet. Complete your worker profile and check back.')}</p></div>
-        )}
+            }}
+        >
         {status === 'ready' && jobs.length > 0 && (
           <>
-            <div className="job-list-grid">
-              {jobs.map((job) => (
-                <Link className="job-card" key={recordId(job)} to={`/jobs/${recordId(job)}`}>
-                  <div className="job-card-heading">
-                    <div><p className="form-eyebrow">{job.occupation}</p><h2>{job.title}</h2></div>
-                    <span className="job-pricing-badge">
-                      {t('matching.matchScore', '{{score}}% match').replace('{{score}}', String(job.match?.score ?? 0))}
-                    </span>
-                  </div>
-                  <p className="job-card-description">{job.description}</p>
-                  <div className="job-card-meta">
-                    <span><MapPin size={15} />{[job.workLocation?.area, job.workLocation?.city].filter(Boolean).join(', ') || t('states.locationUnavailable', 'Location not specified')}</span>
-                    <span>{job.vacanciesTotal - (job.vacanciesFilled ?? 0)} {t('jobs.vacanciesUnit', 'vacancies')}</span>
-                  </div>
-                  <MatchReasons reasons={job.match?.reasons} t={t} />
-                  <span className="job-card-link">{t('common.viewDetails', 'View details')} <ArrowRight size={15} /></span>
-                </Link>
-              ))}
+            <div className="job-list-grid recommendation-grid">
+              {jobs.map((job) => <RecommendedJobCard job={job} key={recordId(job)} />)}
             </div>
             {totalPages > 1 && (
               <nav className="discovery-pagination" aria-label={t('matching.pagination', 'Recommendation pages')}>
@@ -157,6 +130,7 @@ export function WorkerRecommendedJobsPage() {
             )}
           </>
         )}
+        </RecommendationSection>
       </section>
     </main>
   );
@@ -173,6 +147,7 @@ export function EmployerMatchedWorkersPage() {
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [invitationStates, setInvitationStates] = useState({});
 
   useEffect(() => {
     let active = true;
@@ -186,7 +161,7 @@ export function EmployerMatchedWorkersPage() {
         }
         if (!active) return;
         setJob(jobResult);
-        setWorkers(response.data);
+        setWorkers([...response.data].sort((left, right) => scoreOf(right) - scoreOf(left)));
         setTotalPages(response.meta.totalPages);
         setStatus('ready');
         setError('');
@@ -203,6 +178,36 @@ export function EmployerMatchedWorkersPage() {
     return () => { active = false; };
   }, [jobId, page, reloadKey, t, token]);
 
+  useEffect(() => {
+    const refreshOnFocus = () => {
+      setStatus('loading');
+      setReloadKey((key) => key + 1);
+    };
+    window.addEventListener('focus', refreshOnFocus);
+    return () => window.removeEventListener('focus', refreshOnFocus);
+  }, []);
+
+  async function sendInvitation(worker) {
+    const workerId = recordId(worker);
+    if (!workerId || invitationStates[workerId] === 'sending' || invitationStates[workerId] === 'sent') return;
+
+    setInvitationStates((current) => {
+      const next = { ...current, [workerId]: 'sending' };
+      delete next[`${workerId}:error`];
+      return next;
+    });
+    try {
+      await invitationsApi.send(token, jobId, { workerProfileId: workerId });
+      setInvitationStates((current) => ({ ...current, [workerId]: 'sent' }));
+    } catch (requestError) {
+      setInvitationStates((current) => ({
+        ...current,
+        [workerId]: 'error',
+        [`${workerId}:error`]: getApiErrorMessage(requestError),
+      }));
+    }
+  }
+
   return (
     <main className="dashboard-page">
       <MatchingHeader currentPath={`/employer/jobs/${jobId}/matches`}>
@@ -212,48 +217,33 @@ export function EmployerMatchedWorkersPage() {
         <Link className="profile-back-link" to="/employer/jobs">
           <ArrowLeft size={15} /> {t('navigation.myJobs', 'My posted jobs')}
         </Link>
-        <div className="job-page-title">
-          <div>
-            <p className="form-eyebrow">{t('matching.matchedWorkers', 'Recommended workers')}</p>
-            <h1>{job?.title ?? t('jobs.title', 'Jobs')}</h1>
-            <p className="dashboard-description">{t('matching.matchedWorkersDescription', 'Active worker profiles ranked for this job.')}</p>
-          </div>
-        </div>
-        {status === 'loading' && <p role="status">{t('matching.loadingWorkers', 'Finding matching workers…')}</p>}
-        {status === 'error' && (
-          <div className="job-state-card" role="alert">
-            <p>{error}</p>
-            <button className="profile-secondary-button" type="button" onClick={() => {
+        <RecommendationSection
+          title={job?.title ?? t('jobs.title', 'Jobs')}
+          description={t('matching.matchedWorkersDescription', 'Active worker profiles ranked for this job.')}
+          status={status}
+          loadingText={t('matching.loadingWorkers', 'Finding matching workers…')}
+          error={error}
+          emptyText={t('matching.noMatchedWorkers', 'No matching workers found for this job.')}
+          onRetry={() => {
               setStatus('loading');
               setReloadKey((key) => key + 1);
-            }}>
-              {t('common.retry', 'Try again')}
-            </button>
-          </div>
-        )}
-        {status === 'ready' && workers.length === 0 && (
-          <div className="job-state-card"><p>{t('matching.noMatchedWorkers', 'No matching workers found for this job.')}</p></div>
-        )}
+            }}
+        >
         {status === 'ready' && workers.length > 0 && (
           <>
-            <div className="job-list-grid">
-              {workers.map((worker) => (
-                <Link className="worker-card-link" key={recordId(worker)} to={`/discovery/${recordId(worker)}`}>
-                  <article className="worker-card">
-                    <div className="job-card-heading">
-                      <div><p className="form-eyebrow">{worker.occupation}</p><h2>{t('roles.worker', 'Worker')}</h2></div>
-                      <span className="job-pricing-badge">
-                        {t('matching.matchScore', '{{score}}% match').replace('{{score}}', String(worker.match?.score ?? 0))}
-                      </span>
-                    </div>
-                    <p className="experience"><UserRound size={15} /> {worker.experienceYears ?? 0} {t('common.years', 'years')}</p>
-                    <p className="location"><MapPin size={15} />{[worker.location?.area, worker.location?.city].filter(Boolean).join(', ') || t('states.locationUnavailable', 'Location not specified')}</p>
-                    {worker.skills?.length > 0 && <p className="skills">{worker.skills.join(', ')}</p>}
-                    <MatchReasons reasons={worker.match?.reasons} t={t} />
-                    <span className="job-card-link">{t('matching.viewWorker', 'View worker profile')} <ArrowRight size={15} /></span>
-                  </article>
-                </Link>
-              ))}
+            <div className="job-list-grid recommendation-grid">
+              {workers.map((worker) => {
+                const workerId = recordId(worker);
+                return (
+                  <RecommendedWorkerCard
+                    key={workerId}
+                    worker={worker}
+                    inviteState={invitationStates[workerId] ?? 'idle'}
+                    inviteError={invitationStates[`${workerId}:error`] ?? ''}
+                    onInvite={sendInvitation}
+                  />
+                );
+              })}
             </div>
             {totalPages > 1 && (
               <nav className="discovery-pagination" aria-label={t('matching.pagination', 'Recommendation pages')}>
@@ -274,6 +264,7 @@ export function EmployerMatchedWorkersPage() {
             )}
           </>
         )}
+        </RecommendationSection>
       </section>
     </main>
   );
