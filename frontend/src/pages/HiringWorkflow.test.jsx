@@ -16,6 +16,9 @@ const mocks = vi.hoisted(() => ({
   getHiringById: vi.fn(),
   respondToHiring: vi.fn(),
   updateHiringStatus: vi.fn(),
+  markServiceCompleted: vi.fn(),
+  confirmServiceCompletion: vi.fn(),
+  reportServiceProblem: vi.fn(),
   getNegotiationHistory: vi.fn(),
   submitCounteroffer: vi.fn(),
   respondToNegotiationOffer: vi.fn(),
@@ -35,6 +38,9 @@ vi.mock('../services/hirings.js', () => ({
   getHiringById: mocks.getHiringById,
   respondToHiring: mocks.respondToHiring,
   updateHiringStatus: mocks.updateHiringStatus,
+  markServiceCompleted: mocks.markServiceCompleted,
+  confirmServiceCompletion: mocks.confirmServiceCompletion,
+  reportServiceProblem: mocks.reportServiceProblem,
   getNegotiationHistory: mocks.getNegotiationHistory,
   submitCounteroffer: mocks.submitCounteroffer,
   respondToNegotiationOffer: mocks.respondToNegotiationOffer,
@@ -373,7 +379,7 @@ describe('EmployerHiringsPage', () => {
     expect(mocks.getHiringById).toHaveBeenCalledWith(token, 'pending-1');
   });
 
-  it('performs Accepted to Active and Active to Completed lifecycle transitions', async () => {
+  it('activates an accepted hiring without allowing the employer to bypass work verification', async () => {
     const accepted = hiringRecord('accepted-1', 'Accepted', 'Lifecycle agreement');
     mocks.getEmployerHirings.mockResolvedValue({
       data: [accepted],
@@ -396,21 +402,43 @@ describe('EmployerHiringsPage', () => {
     await waitFor(() => {
       expect(mocks.updateHiringStatus).toHaveBeenCalledWith(token, 'accepted-1', 'Active');
     });
-    expect(await within(card).findByRole('button', { name: 'Mark completed' })).toBeInTheDocument();
-
-    fireEvent.click(within(card).getByRole('button', { name: 'Mark completed' }));
-    fireEvent.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Mark completed' }),
-    );
-
-    await waitFor(() => {
-      expect(mocks.updateHiringStatus).toHaveBeenLastCalledWith(token, 'accepted-1', 'Completed');
-    });
-    expect(await screen.findByText('Hiring status updated to Completed.')).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Mark completed' })).not.toBeInTheDocument();
   });
 });
 
 describe('WorkerHiringsPage', () => {
+  it('lets the assigned worker submit a paid active service for employer confirmation', async () => {
+    const active = {
+      ...hiringRecord('active-1', 'Active', 'Active plumbing work'),
+      serviceStatus: 'IN_PROGRESS',
+      advancePaid: true,
+    };
+    mocks.getWorkerHirings.mockResolvedValue({
+      data: [active],
+      meta: { totalPages: 1 },
+    });
+    mocks.markServiceCompleted.mockResolvedValue({
+      ...active,
+      serviceStatus: 'AWAITING_EMPLOYER_CONFIRMATION',
+      completedAt: '2026-12-03T10:00:00.000Z',
+    });
+
+    renderInRouter(<WorkerHiringsPage />);
+
+    const card = (await screen.findByRole('heading', { name: 'Active plumbing work' })).closest('article');
+    fireEvent.click(within(card).getByRole('button', { name: 'Mark as Completed' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Mark as Completed' }),
+    );
+
+    await waitFor(() => {
+      expect(mocks.markServiceCompleted).toHaveBeenCalledWith(token, 'active-1');
+    });
+    expect(await screen.findByText('Service marked complete. Awaiting employer confirmation.')).toBeInTheDocument();
+    expect(within(card).getByText(/Awaiting employer confirmation/)).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Mark as Completed' })).not.toBeInTheDocument();
+  });
+
   it('accepts and rejects pending offers and updates each status without reloading', async () => {
     const pending = [
       hiringRecord('offer-accept', 'Pending', 'Acceptable offer'),

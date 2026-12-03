@@ -87,6 +87,33 @@ export async function updateHiringStatus(token, id, status) {
   return response.data.data;
 }
 
+export async function markServiceCompleted(token, id) {
+  const response = await api.patch(
+    `/hirings/${encodeURIComponent(id)}/complete`,
+    {},
+    withBearerToken(token),
+  );
+  return response.data.data;
+}
+
+export async function confirmServiceCompletion(token, id) {
+  const response = await api.patch(
+    `/hirings/${encodeURIComponent(id)}/confirm-completion`,
+    {},
+    withBearerToken(token),
+  );
+  return response.data.data;
+}
+
+export async function reportServiceProblem(token, id, description) {
+  const response = await api.post(
+    `/hirings/${encodeURIComponent(id)}/dispute`,
+    { description },
+    withBearerToken(token),
+  );
+  return response.data.data;
+}
+
 export async function getNegotiationHistory(token, hiringId) {
   const response = await api.get(
     `/negotiations/${encodeURIComponent(hiringId)}/history`,

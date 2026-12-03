@@ -109,6 +109,7 @@ export function HiringCard({
   onViewDetails,
   onRespond,
   onStatusChange,
+  onMarkCompleted,
   isActionLoading = false,
 }) {
   const { t } = useLanguage();
@@ -175,7 +176,10 @@ export function HiringCard({
     && !isTerminal
     && !hiring.currentOfferId;
   const canMarkActive = role === 'employer' && status === 'Accepted';
-  const canMarkCompleted = role === 'employer' && status === 'Active';
+  const canMarkCompleted = role === 'worker'
+    && status === 'Active'
+    && hiring.serviceStatus === 'IN_PROGRESS'
+    && hiring.advancePaid === true;
   const canCancel =
     (role === 'employer' && ['Pending', 'Accepted', 'Active'].includes(status))
     || (role === 'worker' && ['Accepted', 'Active'].includes(status));
@@ -195,6 +199,14 @@ export function HiringCard({
           {counterpart.label}: {counterpart.name}
           {counterpart.detail ? ` · ${counterpart.detail}` : ''}
         </p>
+        {hiring.serviceStatus && hiring.serviceStatus !== 'NOT_STARTED' && (
+          <p className="m-0 mt-2 text-sm font-medium text-[#52675d]" role="status">
+            {t('hirings.serviceStatusLabel', 'Service status')}: {t(
+              `hirings.serviceStatus.${hiring.serviceStatus.toLowerCase()}`,
+              hiring.serviceStatus.replace(/_/g, ' ').toLowerCase(),
+            )}
+          </p>
+        )}
 
         <div className="job-card-meta">
           <span>{formatCompensation(hiring.compensationAmount, hiring.compensationType)}</span>
@@ -250,10 +262,21 @@ export function HiringCard({
             <button
               className="profile-secondary-button"
               type="button"
-              disabled={isActionLoading || !onStatusChange}
-              onClick={() => requestStatusChange('Completed')}
+              disabled={isActionLoading || !onMarkCompleted}
+              onClick={() => setConfirmation({
+                confirmLabel: t('hirings.markServiceCompleted', 'Mark as Completed'),
+                message: t(
+                  'hirings.markServiceCompletedQuestion',
+                  'Mark this service as completed and send it to the employer for confirmation?',
+                ),
+                title: t('hirings.markServiceCompletedTitle', 'Submit completed service?'),
+                onConfirm: () => {
+                  setConfirmation(null);
+                  onMarkCompleted?.(hiringId);
+                },
+              })}
             >
-              {t('hirings.markCompleted', 'Mark completed')}
+              {t('hirings.markServiceCompleted', 'Mark as Completed')}
             </button>
           )}
           {canCancel && !isTerminal && (

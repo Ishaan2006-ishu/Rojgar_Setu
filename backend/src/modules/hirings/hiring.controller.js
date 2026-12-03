@@ -49,3 +49,22 @@ export const updateHiringStatusHandler = forwardErrors(async (req, res) => {
   );
   res.status(200).json({ success: true, data: hiring });
 });
+
+export const markServiceCompletedHandler = forwardErrors(async (req, res) => {
+  const hiring = await hiringService.markServiceCompleted(req.params.id, req.user.id);
+  res.status(200).json({ success: true, data: hiring });
+});
+
+export const confirmServiceCompletionHandler = forwardErrors(async (req, res) => {
+  const hiring = await hiringService.confirmServiceCompletion(req.params.id, req.user.id);
+  res.status(200).json({ success: true, data: hiring });
+});
+
+export const reportServiceProblemHandler = forwardErrors(async (req, res) => {
+  const hiring = await hiringService.reportServiceProblem(
+    req.params.id,
+    req.user.id,
+    req.validatedBody.description,
+  );
+  res.status(200).json({ success: true, data: hiring });
+});

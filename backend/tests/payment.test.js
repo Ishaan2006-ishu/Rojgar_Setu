@@ -26,6 +26,7 @@ describe('payments', () => {
   let workerProfile;
   let orderCount;
   let paymentStatus;
+  let providerPayments;
   let service;
 
   async function makeHiring(overrides = {}) {
@@ -68,20 +69,26 @@ describe('payments', () => {
         if (url.endsWith('/orders')) {
           orderCount += 1;
           const order = JSON.parse(options.body);
+          const orderId = `order_test_${orderCount}`;
+          const paymentId = `payment_test_${orderCount}`;
+          providerPayments.set(paymentId, {
+            id: paymentId,
+            order_id: orderId,
+            amount: order.amount,
+            currency: order.currency,
+            created_at: 1_767_000_000,
+          });
           return new Response(JSON.stringify({
-            id: `order_test_${orderCount}`,
+            id: orderId,
             amount: order.amount,
             currency: order.currency,
           }), { status: 200 });
         }
-        return new Response(JSON.stringify({
-          id: 'payment_test_1',
-          order_id: 'order_test_1',
-          amount: 30_000,
-          currency: 'INR',
-          status: paymentStatus,
-          created_at: 1_767_000_000,
-        }), { status: 200 });
+        const paymentId = decodeURIComponent(url.slice(url.lastIndexOf('/') + 1));
+        const payment = providerPayments.get(paymentId);
+        return new Response(JSON.stringify(payment
+          ? { ...payment, status: paymentStatus }
+          : null), { status: payment ? 200 : 404 });
       },
     });
   }
@@ -123,6 +130,7 @@ describe('payments', () => {
     });
     orderCount = 0;
     paymentStatus = 'captured';
+    providerPayments = new Map();
     service = createTestPaymentService(testConfig);
   });
 
@@ -202,6 +210,94 @@ describe('payments', () => {
     );
     await assert.rejects(
       service.createAdvanceOrder(employer._id, cancelled._id),
+      (error) => error.statusCode === 409,
+    );
+  });
+
+  it('creates and verifies the remaining balance only after employer confirmation', async () => {
+    const hiring = await makeHiring();
+    const advance = await service.createAdvanceOrder(employer._id, hiring._id);
+    const advanceSignature = sign(
+      `${advance.order.id}|payment_test_1`,
+      testConfig.razorpayKeySecret,
+    );
+    await service.verifyPayment(employer._id, {
+      paymentRecordId: advance.payment.id,
+      razorpayOrderId: advance.order.id,
+      razorpayPaymentId: 'payment_test_1',
+      razorpaySignature: advanceSignature,
+    });
+
+    await Hiring.updateOne(
+      { _id: hiring._id },
+      { $set: { status: 'Active', serviceStatus: 'AWAITING_EMPLOYER_CONFIRMATION' } },
+    );
+    await assert.rejects(
+      service.createFinalOrder(employer._id, hiring._id),
+      (error) => error.statusCode === 409,
+    );
+    await Hiring.updateOne(
+      { _id: hiring._id },
+      { $set: { serviceStatus: 'DISPUTED' } },
+    );
+    await assert.rejects(
+      service.createFinalOrder(employer._id, hiring._id),
+      (error) => error.statusCode === 409,
+    );
+
+    await Hiring.updateOne(
+      { _id: hiring._id },
+      { $set: { status: 'Completed', serviceStatus: 'EMPLOYER_CONFIRMED' } },
+    );
+    await assert.rejects(
+      service.createFinalOrder(worker._id, hiring._id),
+      (error) => error.statusCode === 403,
+    );
+
+    const finalOrder = await service.createFinalOrder(employer._id, hiring._id);
+    assert.equal(finalOrder.order.amount, 120_000);
+    assert.equal(finalOrder.payment.paymentType, 'FINAL');
+    let summary = await service.getHiringPayments(employer._id, hiring._id);
+    assert.equal(summary.canPayFinal, true);
+    assert.equal(summary.advancePaymentStatus, 'PAID');
+    assert.equal(summary.paymentStatus, 'PARTIALLY_PAID');
+    assert.equal(summary.totalPaidAmount, 30_000);
+
+    const finalSignature = sign(
+      `${finalOrder.order.id}|payment_test_2`,
+      testConfig.razorpayKeySecret,
+    );
+    paymentStatus = 'failed';
+    const failed = await service.verifyPayment(employer._id, {
+      paymentRecordId: finalOrder.payment.id,
+      razorpayOrderId: finalOrder.order.id,
+      razorpayPaymentId: 'payment_test_2',
+      razorpaySignature: finalSignature,
+    });
+    assert.equal(failed.status, 'FAILED');
+    summary = await service.getHiringPayments(employer._id, hiring._id);
+    assert.equal(summary.paymentStatus, 'PARTIALLY_PAID');
+    assert.equal(summary.canPayFinal, true);
+
+    const retry = await service.createFinalOrder(employer._id, hiring._id);
+    assert.equal(retry.order.id, finalOrder.order.id);
+    assert.equal(orderCount, 2);
+    paymentStatus = 'captured';
+    const verified = await service.verifyPayment(employer._id, {
+      paymentRecordId: retry.payment.id,
+      razorpayOrderId: retry.order.id,
+      razorpayPaymentId: 'payment_test_2',
+      razorpaySignature: finalSignature,
+    });
+    assert.equal(verified.status, 'SUCCESS');
+
+    summary = await service.getHiringPayments(employer._id, hiring._id);
+    assert.equal(summary.finalPaymentStatus, 'PAID');
+    assert.equal(summary.paymentStatus, 'FULLY_PAID');
+    assert.equal(summary.totalPaidAmount, 150_000);
+    assert.equal(summary.canPayFinal, false);
+    await assert.rejects(
+      service.createFinalOrder(employer._id, hiring._id),
       (error) => error.statusCode === 409,
     );
   });

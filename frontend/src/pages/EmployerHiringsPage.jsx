@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BriefcaseBusiness, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, BriefcaseBusiness, CheckCircle2, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/auth.js';
 import { useAuth } from '../auth/useAuth.js';
@@ -248,6 +248,15 @@ export function EmployerHiringsPage() {
                   {t('hirings.employerDescription', 'Review offers and manage active agreements with workers.')}
                 </p>
               </div>
+              <button
+                type="button"
+                className="profile-secondary-button"
+                disabled={loadState === 'loading'}
+                onClick={() => setReloadKey((current) => current + 1)}
+              >
+                <RefreshCw size={16} aria-hidden="true" />
+                {t('hirings.refreshAgreements', 'Refresh agreements')}
+              </button>
             </div>
 
             {feedback && (

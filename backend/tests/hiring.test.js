@@ -8,6 +8,7 @@ import Application from '../src/modules/applications/application.model.js';
 import { createSession } from '../src/modules/auth/auth.service.js';
 import Session from '../src/modules/auth/session.model.js';
 import Hiring from '../src/modules/hirings/hiring.model.js';
+import Payment from '../src/modules/payments/payment.model.js';
 import NegotiationOffer from '../src/modules/negotiations/negotiation-offer.model.js';
 import Invitation from '../src/modules/invitations/invitation.model.js';
 import Requirement from '../src/modules/requirements/requirement.model.js';
@@ -144,7 +145,7 @@ describe('hirings API', () => {
       throw new Error(`hiring tests need a running MongoDB: ${error.message}`);
     }
     await Promise.all(
-      [Application, Hiring, NegotiationOffer, Conversation, Invitation, Requirement, WorkerProfile, User, Session]
+      [Application, Hiring, Payment, NegotiationOffer, Conversation, Invitation, Requirement, WorkerProfile, User, Session]
         .map((model) => model.init()),
     );
 
@@ -165,7 +166,7 @@ describe('hirings API', () => {
 
   beforeEach(async () => {
     await Promise.all(
-      [Application, Hiring, NegotiationOffer, Conversation, Invitation, Requirement, WorkerProfile, User, Session]
+      [Application, Hiring, Payment, NegotiationOffer, Conversation, Invitation, Requirement, WorkerProfile, User, Session]
         .map((model) => model.deleteMany({})),
     );
     employer = await makeUser('hiring-employer', ['employer']);
@@ -495,8 +496,7 @@ describe('hirings API', () => {
       as: employer,
       body: { status: 'Completed' },
     });
-    assert.equal(result.status, 200, JSON.stringify(result.body));
-    assert.equal(result.body.data.status, 'Completed');
+    assertError(result, 409, 'CONFLICT');
 
     assertError(
       await call('PATCH', `/hirings/${hiringId}/status`, {
@@ -535,5 +535,145 @@ describe('hirings API', () => {
     );
     assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body));
     assert.equal(cancelled.body.data.status, 'Cancelled');
+  });
+
+  it('requires a paid advance and both parties for early service completion confirmation', async () => {
+    const source = await makeSource(workers[0]);
+    const created = await createHiring(workers[0], source.source, {
+      overrides: { startDate: new Date(Date.now() + 2 * 86_400_000).toISOString() },
+    });
+    const hiringId = created.body.data._id;
+    await call('PATCH', `/hirings/${hiringId}/respond`, {
+      as: workers[0],
+      body: { action: 'accept' },
+    });
+    await call('PATCH', `/hirings/${hiringId}/status`, {
+      as: employer,
+      body: { status: 'Active' },
+    });
+
+    assertError(
+      await call('PATCH', `/hirings/${hiringId}/complete`, { as: workers[0], body: {} }),
+      409,
+      'CONFLICT',
+    );
+    await Payment.create({
+      hiringId,
+      employerId: employer.user._id,
+      workerId: workers[0].profile._id,
+      amount: 30_000,
+      currency: 'INR',
+      paymentType: 'ADVANCE',
+      status: 'SUCCESS',
+      advancePercentage: 20,
+    });
+    assertError(
+      await call('PATCH', `/hirings/${hiringId}/complete`, { as: workers[1], body: {} }),
+      403,
+      'FORBIDDEN',
+    );
+
+    const completed = await call('PATCH', `/hirings/${hiringId}/complete`, {
+      as: workers[0],
+      body: {},
+    });
+    assert.equal(completed.status, 200, JSON.stringify(completed.body));
+    assert.equal(completed.body.data.status, 'Active');
+    assert.equal(completed.body.data.serviceStatus, 'AWAITING_EMPLOYER_CONFIRMATION');
+    assert.ok(completed.body.data.completedAt);
+    assertError(
+      await call('PATCH', `/hirings/${hiringId}/complete`, { as: workers[0], body: {} }),
+      409,
+      'CONFLICT',
+    );
+
+    assertError(
+      await call('PATCH', `/hirings/${hiringId}/confirm-completion`, {
+        as: workers[0],
+        body: {},
+      }),
+      403,
+      'FORBIDDEN',
+    );
+    assertError(
+      await call('PATCH', `/hirings/${hiringId}/confirm-completion`, {
+        as: otherEmployer,
+        body: {},
+      }),
+      403,
+      'FORBIDDEN',
+    );
+
+    const confirmed = await call('PATCH', `/hirings/${hiringId}/confirm-completion`, {
+      as: employer,
+      body: {},
+    });
+    assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));
+    assert.equal(confirmed.body.data.status, 'Completed');
+    assert.equal(confirmed.body.data.serviceStatus, 'EMPLOYER_CONFIRMED');
+    assert.ok(confirmed.body.data.employerConfirmedAt);
+    assertError(
+      await call('PATCH', `/hirings/${hiringId}/confirm-completion`, {
+        as: employer,
+        body: {},
+      }),
+      409,
+      'CONFLICT',
+    );
+  });
+
+  it('allows late completion and blocks final confirmation after a reported problem', async () => {
+    const source = await makeSource(workers[0]);
+    const created = await createHiring(workers[0], source.source, {
+      overrides: { startDate: new Date(Date.now() - 2 * 86_400_000).toISOString() },
+    });
+    const hiringId = created.body.data._id;
+    await call('PATCH', `/hirings/${hiringId}/respond`, {
+      as: workers[0],
+      body: { action: 'accept' },
+    });
+    await call('PATCH', `/hirings/${hiringId}/status`, {
+      as: employer,
+      body: { status: 'Active' },
+    });
+    await Payment.create({
+      hiringId,
+      employerId: employer.user._id,
+      workerId: workers[0].profile._id,
+      amount: 30_000,
+      currency: 'INR',
+      paymentType: 'ADVANCE',
+      status: 'SUCCESS',
+      advancePercentage: 20,
+    });
+
+    const completed = await call('PATCH', `/hirings/${hiringId}/complete`, {
+      as: workers[0],
+      body: {},
+    });
+    assert.equal(completed.status, 200, JSON.stringify(completed.body));
+    const disputed = await call('POST', `/hirings/${hiringId}/dispute`, {
+      as: employer,
+      body: { description: 'The repair is incomplete.' },
+    });
+    assert.equal(disputed.status, 200, JSON.stringify(disputed.body));
+    assert.equal(disputed.body.data.serviceStatus, 'DISPUTED');
+    assert.equal(disputed.body.data.disputeDescription, 'The repair is incomplete.');
+    assertError(
+      await call('PATCH', `/hirings/${hiringId}/confirm-completion`, {
+        as: employer,
+        body: {},
+      }),
+      409,
+      'CONFLICT',
+    );
+    assertError(
+      await call('POST', `/hirings/${hiringId}/dispute`, {
+        as: employer,
+        body: { description: '' },
+      }),
+      400,
+      'VALIDATION_ERROR',
+    );
   });
 });

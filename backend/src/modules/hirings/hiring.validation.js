@@ -258,3 +258,24 @@ export function validateUpdateHiringStatus(req, res, next) {
   req.validatedBody = { status: body.status };
   next();
 }
+
+export function validateHiringId(req, res, next) {
+  const details = [];
+  readObjectId(details, { id: req.params.id }, 'id', { required: true });
+  throwIfInvalid(details);
+  next();
+}
+
+export function validateReportProblem(req, res, next) {
+  const body = readBody(req.body);
+  const details = [];
+  rejectUnknownFields(details, body, ['description']);
+  if (typeof body.description !== 'string' || !body.description.trim()) {
+    details.push({ field: 'description', message: 'description is required' });
+  } else if (body.description.trim().length > 2000) {
+    details.push({ field: 'description', message: 'description must be 2000 characters or fewer' });
+  }
+  throwIfInvalid(details);
+  req.validatedBody = { description: body.description.trim() };
+  next();
+}

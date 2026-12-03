@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createAdvanceOrder,
+  createFinalPaymentOrder,
   getHiringPayments,
   verifyAdvancePayment,
 } from '../../services/payments.js';
@@ -9,6 +10,7 @@ import { HiringPaymentSection } from './HiringPaymentSection.jsx';
 
 vi.mock('../../services/payments.js', () => ({
   createAdvanceOrder: vi.fn(),
+  createFinalPaymentOrder: vi.fn(),
   getHiringPayments: vi.fn(),
   verifyAdvancePayment: vi.fn(),
 }));
@@ -20,6 +22,15 @@ const paymentInfo = {
   advanceAmount: 30000,
   remainingAmount: 120000,
   canPay: true,
+  canPayFinal: false,
+  advancePaymentStatus: 'UNPAID',
+  finalPaymentStatus: 'UNPAID',
+  advancePaidAmount: 0,
+  finalPaidAmount: 0,
+  totalPaidAmount: 0,
+  paidPercentage: 0,
+  remainingBalanceAmount: 150000,
+  paymentStatus: 'UNPAID',
   payments: [],
 };
 
@@ -51,6 +62,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   getHiringPayments.mockResolvedValue(paymentInfo);
   createAdvanceOrder.mockResolvedValue(orderResult);
+  createFinalPaymentOrder.mockResolvedValue({
+    payment: { id: 'final-payment-record-1' },
+    keyId: 'rzp_test_public_key',
+    order: { id: 'order_test_final_1', amount: 120000, currency: 'INR' },
+  });
 });
 
 afterEach(() => {
@@ -88,7 +104,7 @@ describe('HiringPaymentSection', () => {
       />,
     );
 
-    expect(await screen.findByText('₹1,500.00')).toBeInTheDocument();
+    expect(await screen.findAllByText('₹1,500.00')).toHaveLength(2);
     expect(screen.getByText('₹300.00')).toBeInTheDocument();
     expect(screen.getByText('No payments recorded for this hiring.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Pay Advance' }));
@@ -153,5 +169,74 @@ describe('HiringPaymentSection', () => {
     });
     expect(await screen.findByRole('alert')).toHaveTextContent('Payment was declined.');
     expect(verifyAdvancePayment).not.toHaveBeenCalled();
+  });
+
+  it('lets the employer pay the final balance only when the backend enables it', async () => {
+    installCheckoutMock();
+    getHiringPayments.mockResolvedValue({
+      ...paymentInfo,
+      canPay: false,
+      canPayFinal: true,
+      advancePaymentStatus: 'PAID',
+      finalPaymentStatus: 'UNPAID',
+      advancePaidAmount: 30000,
+      remainingAmount: 120000,
+      totalPaidAmount: 30000,
+      paidPercentage: 20,
+      remainingBalanceAmount: 120000,
+      paymentStatus: 'PARTIALLY_PAID',
+    });
+    render(
+      <HiringPaymentSection
+        hiring={{ _id: 'hiring-1', agreementFinalized: true }}
+        role="employer"
+        token="payment-test-token"
+      />,
+    );
+
+    expect(await screen.findByText(/Partially paid/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Pay Remaining Amount' }));
+    await waitFor(() => expect(checkout.open).toHaveBeenCalledOnce());
+    expect(createFinalPaymentOrder).toHaveBeenCalledWith('payment-test-token', 'hiring-1');
+    expect(window.Razorpay).toHaveBeenCalledWith(expect.objectContaining({
+      order_id: 'order_test_final_1',
+      amount: 120000,
+    }));
+
+    getHiringPayments.mockResolvedValueOnce({
+      ...paymentInfo,
+      canPay: false,
+      canPayFinal: false,
+      advancePaymentStatus: 'PAID',
+      finalPaymentStatus: 'PAID',
+      advancePaidAmount: 30000,
+      finalPaidAmount: 120000,
+      totalPaidAmount: 150000,
+      paidPercentage: 100,
+      remainingBalanceAmount: 0,
+      paymentStatus: 'FULLY_PAID',
+      payments: [
+        { id: 'advance-1', amount: 30000, paymentType: 'ADVANCE', status: 'SUCCESS' },
+        { id: 'final-1', amount: 120000, paymentType: 'FINAL', status: 'SUCCESS' },
+      ],
+    });
+    verifyAdvancePayment.mockResolvedValue({ status: 'SUCCESS' });
+    await act(async () => {
+      await checkoutOptions.handler({
+        razorpay_order_id: 'order_test_final_1',
+        razorpay_payment_id: 'payment_test_final_1',
+        razorpay_signature: 'signed',
+      });
+    });
+
+    expect(verifyAdvancePayment).toHaveBeenCalledWith('payment-test-token', {
+      paymentRecordId: 'final-payment-record-1',
+      razorpay_order_id: 'order_test_final_1',
+      razorpay_payment_id: 'payment_test_final_1',
+      razorpay_signature: 'signed',
+    });
+    expect(await screen.findByText('Final balance payment verified successfully.')).toBeInTheDocument();
+    expect(screen.getByText(/Fully paid/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pay Remaining Amount' })).not.toBeInTheDocument();
   });
 });

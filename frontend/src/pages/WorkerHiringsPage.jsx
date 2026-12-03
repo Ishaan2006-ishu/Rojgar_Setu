@@ -10,6 +10,7 @@ import {
   getHiringById,
   getWorkerHirings,
   HIRING_STATUSES,
+  markServiceCompleted,
   respondToHiring,
   updateHiringStatus,
 } from '../services/hirings.js';
@@ -233,6 +234,39 @@ export function WorkerHiringsPage() {
     );
   }
 
+  async function completeService(id) {
+    if (actionInProgressRef.current || actionLoadingId) return;
+    const original = hirings.find((item) => String(hiringId(item)) === String(id));
+    if (!original) return;
+
+    actionInProgressRef.current = true;
+    setFeedback(null);
+    setActionLoadingId(id);
+    try {
+      const updated = await markServiceCompleted(token, id);
+      setHirings((current) =>
+        current.map((item) =>
+          String(hiringId(item)) === String(id) ? updated : item,
+        ),
+      );
+      setSelectedHiring((current) =>
+        current && String(hiringId(current)) === String(id) ? updated : current,
+      );
+      setFeedback({
+        type: 'success',
+        message: t(
+          'hirings.awaitingEmployerConfirmation',
+          'Service marked complete. Awaiting employer confirmation.',
+        ),
+      });
+    } catch (requestError) {
+      setFeedback({ type: 'error', message: getApiErrorMessage(requestError) });
+    } finally {
+      actionInProgressRef.current = false;
+      setActionLoadingId(null);
+    }
+  }
+
   const visibleHirings = hirings.filter(
     (hiring) => statusFilter === 'All' || hiring.status === statusFilter,
   );
@@ -372,6 +406,7 @@ export function WorkerHiringsPage() {
                       onViewDetails={viewDetails}
                       onRespond={respond}
                       onStatusChange={changeStatus}
+                      onMarkCompleted={completeService}
                       isActionLoading={Boolean(actionLoadingId)}
                     />
                   ))}
